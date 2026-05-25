@@ -1,4 +1,6 @@
 #include "Patches/FiniteVolume/FiniteVolumeGrid.hpp"
+#include <cmath>
+#include <iostream>
 
 using namespace EllipticForest;
 
@@ -14,7 +16,14 @@ void TEST_finite_volume_grid_init() {
     double y_upper = 1;
     FiniteVolumeGrid grid(MPI_COMM_WORLD, nx, x_lower, x_upper, ny, y_lower, y_upper);
 
-    DMView(grid.dm, 0);
+    if (grid.nx() != static_cast<std::size_t>(nx) || grid.ny() != static_cast<std::size_t>(ny)) {
+        std::cerr << "Unexpected grid dimensions on rank " << rank << std::endl;
+        MPI_Abort(MPI_COMM_WORLD, 1);
+    }
+    if (std::fabs(grid.dx() - 0.125) > 1e-14 || std::fabs(grid.dy() - 0.125) > 1e-14) {
+        std::cerr << "Unexpected grid spacing on rank " << rank << std::endl;
+        MPI_Abort(MPI_COMM_WORLD, 1);
+    }
 
 }
 

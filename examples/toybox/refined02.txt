@@ -1,0 +1,62 @@
+path: 0, operator: matrix_T, diff = 0.00000000e+00
+path: 0, operator: matrix_S, diff = 0.00000000e+00
+path: 0, operator: vector_g, diff = 0.00000000e+00
+path: 0, operator: vector_u, sizes: (1) 0, (2) 0
+path: 0, operator: vector_h, diff = 3.23695183e-03
+path: 0, operator: vector_w, diff = 1.49519987e-03
+
+path: 00, operator: matrix_T, diff = 0.00000000e+00
+path: 00, operator: matrix_S, sizes: (1) 0, (2) 0
+path: 00, operator: vector_g, diff = 1.49519987e-03
+path: 00, operator: vector_u, diff = 1.44061824e-03
+path: 00, operator: vector_h, diff = 0.00000000e+00
+path: 00, operator: vector_w, sizes: (1) 0, (2) 0
+
+path: 01, operator: matrix_T, diff = 0.00000000e+00
+path: 01, operator: matrix_S, sizes: (1) 0, (2) 0
+path: 01, operator: vector_g, diff = 2.54734021e-04
+path: 01, operator: vector_u, diff = 2.38259030e-04
+path: 01, operator: vector_h, diff = 0.00000000e+00
+path: 01, operator: vector_w, sizes: (1) 0, (2) 0
+
+path: 02, operator: matrix_T, diff = 0.00000000e+00
+path: 02, operator: matrix_S, diff = 0.00000000e+00
+path: 02, operator: vector_g, diff = 1.49409474e-03
+path: 02, operator: vector_u, diff = 0.00000000e+00
+path: 02, operator: vector_h, diff = 5.28789760e-03
+path: 02, operator: vector_w, diff = 0.00000000e+00
+
+path: 03, operator: matrix_T, diff = 0.00000000e+00
+path: 03, operator: matrix_S, sizes: (1) 0, (2) 0
+path: 03, operator: vector_g, diff = 0.00000000e+00
+path: 03, operator: vector_u, diff = -8.37733115e-08
+path: 03, operator: vector_h, diff = 0.00000000e+00
+path: 03, operator: vector_w, sizes: (1) 0, (2) 0
+
+path: 020, operator: matrix_T, diff = 0.00000000e+00
+path: 020, operator: matrix_S, sizes: (1) 0, (2) 0
+path: 020, operator: vector_g, diff = 1.49409474e-03
+path: 020, operator: vector_u, diff = 1.46540517e-03
+path: 020, operator: vector_h, diff = 0.00000000e+00
+path: 020, operator: vector_w, sizes: (1) 0, (2) 0
+
+path: 021, operator: matrix_T, diff = 0.00000000e+00
+path: 021, operator: matrix_S, sizes: (1) 0, (2) 0
+path: 021, operator: vector_g, diff = 1.12123699e-03
+path: 021, operator: vector_u, diff = 1.08995624e-03
+path: 021, operator: vector_h, diff = 0.00000000e+00
+path: 021, operator: vector_w, sizes: (1) 0, (2) 0
+
+path: 022, operator: matrix_T, diff = 0.00000000e+00
+path: 022, operator: matrix_S, sizes: (1) 0, (2) 0
+path: 022, operator: vector_g, diff = 1.04024987e-04
+path: 022, operator: vector_u, diff = 1.00913500e-04
+path: 022, operator: vector_h, diff = 0.00000000e+00
+path: 022, operator: vector_w, sizes: (1) 0, (2) 0
+
+path: 023, operator: matrix_T, diff = 0.00000000e+00
+path: 023, operator: matrix_S, sizes: (1) 0, (2) 0
+path: 023, operator: vector_g, diff = 0.00000000e+00
+path: 023, operator: vector_u, diff = -2.36621683e-06
+path: 023, operator: vector_h, diff = 0.00000000e+00
+path: 023, operator: vector_w, sizes: (1) 0, (2) 0

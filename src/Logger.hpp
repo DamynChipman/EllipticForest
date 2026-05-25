@@ -3,6 +3,9 @@
 
 #include "MPI.hpp"
 
+#include <cstdio>
+#include <string>
+
 namespace EllipticForest {
 
 class Logger {
@@ -34,7 +37,12 @@ public:
         int myRank = -1;
         MPI_Comm_rank(MPI_COMM_WORLD, &myRank);
         std::string toPrint = "[EllipticForest " + std::to_string(myRank) + "] " + message + "\n";
-        printf(toPrint.c_str(), args...);
+        if constexpr (sizeof...(Args) == 0) {
+            std::printf("%s", toPrint.c_str());
+        }
+        else {
+            std::printf(toPrint.c_str(), args...);
+        }
 
     }
 
@@ -52,7 +60,12 @@ public:
         MPI_Comm_rank(MPI_COMM_WORLD, &myRank);
         if (myRank == MPI::HEAD_RANK) {
             std::string toPrint = "[EllipticForest " + std::to_string(myRank) + "] " + message + "\n";
-            printf(toPrint.c_str(), args...);
+            if constexpr (sizeof...(Args) == 0) {
+                std::printf("%s", toPrint.c_str());
+            }
+            else {
+                std::printf(toPrint.c_str(), args...);
+            }
         }
 
     }

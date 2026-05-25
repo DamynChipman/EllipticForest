@@ -94,6 +94,72 @@ TEST(FiniteVolumeSolver, solver_convergence_FISHPACK) {
 
 }
 
+TEST(FiniteVolumeSolver, five_point_rectangular_zero_solution) {
+
+    FiniteVolumeSolver solver;
+    solver.solver_type = FiniteVolumeSolverType::FivePointStencil;
+    solver.alpha_function = [&](double, double){ return 1.0; };
+    solver.beta_function = [&](double, double){ return 1.0; };
+    solver.lambda_function = [&](double, double){ return 0.0; };
+
+    FiniteVolumeGrid grid(MPI_COMM_WORLD, 4, -1, 1, 6, -2, 2);
+    Vector<double> g(grid.numBoundaryCells(), 0.0);
+    Vector<double> f(grid.numCells(), 0.0);
+
+    Vector<double> u = solver.solve(grid, g, f);
+
+    EXPECT_EQ(u.size(), grid.numCells());
+    for (std::size_t i = 0; i < u.size(); i++) {
+        EXPECT_NEAR(u[i], 0.0, 1e-12);
+    }
+
+}
+
+TEST(FiniteVolumeSolver, validates_input_sizes) {
+
+    FiniteVolumeSolver solver;
+    solver.solver_type = FiniteVolumeSolverType::FivePointStencil;
+    solver.alpha_function = [&](double, double){ return 1.0; };
+    solver.beta_function = [&](double, double){ return 1.0; };
+    solver.lambda_function = [&](double, double){ return 0.0; };
+
+    FiniteVolumeGrid grid(MPI_COMM_WORLD, 3, 0, 1, 4, 0, 1);
+    Vector<double> g_good(grid.numBoundaryCells(), 0.0);
+    Vector<double> f_good(grid.numCells(), 0.0);
+    Vector<double> g_bad(grid.numBoundaryCells() - 1, 0.0);
+    Vector<double> f_bad(grid.numCells() - 1, 0.0);
+
+    EXPECT_THROW(solver.solve(grid, g_bad, f_good), std::invalid_argument);
+    EXPECT_THROW(solver.solve(grid, g_good, f_bad), std::invalid_argument);
+    EXPECT_THROW(solver.mapD2N(grid, g_bad, f_good), std::invalid_argument);
+    EXPECT_THROW(solver.particularNeumannData(grid, f_bad), std::invalid_argument);
+
+}
+
+TEST(FiniteVolumeSolver, rectangular_dtn_vector_size) {
+
+    FiniteVolumeSolver solver;
+    solver.solver_type = FiniteVolumeSolverType::FivePointStencil;
+    solver.alpha_function = [&](double, double){ return 1.0; };
+    solver.beta_function = [&](double, double){ return 1.0; };
+    solver.lambda_function = [&](double, double){ return 0.0; };
+
+    FiniteVolumeGrid grid(MPI_COMM_WORLD, 2, -1, 1, 3, -1, 1);
+    Vector<double> g(grid.numBoundaryCells(), 0.0);
+    Vector<double> f(grid.numCells(), 0.0);
+
+    Vector<double> h = solver.mapD2N(grid, g, f);
+    Vector<double> particular = solver.particularNeumannData(grid, f);
+
+    EXPECT_EQ(h.size(), grid.numBoundaryCells());
+    EXPECT_EQ(particular.size(), grid.numBoundaryCells());
+    for (std::size_t i = 0; i < h.size(); i++) {
+        EXPECT_NEAR(h[i], 0.0, 1e-12);
+        EXPECT_NEAR(particular[i], 0.0, 1e-12);
+    }
+
+}
+
 // Currently commented out due to GoogleTest seg fault; works fine in patch-solver example
 // TEST(FiniteVolumeSolver, solver_convergence_five_point_stencil) {
 

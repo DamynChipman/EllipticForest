@@ -1,4 +1,8 @@
 add_subdirectory("${PROJECT_SOURCE_DIR}/extern/googletest" "extern/googletest")
+set_target_properties(gtest gtest_main gmock gmock_main PROPERTIES CXX_STANDARD 17)
+if(APPLE AND CMAKE_OSX_SYSROOT)
+    target_link_libraries(gtest PUBLIC "${CMAKE_OSX_SYSROOT}/usr/lib/libc++.tbd")
+endif()
 
 file(GLOB TESTS "./*.cpp")
 list(REMOVE_ITEM TESTS "./main.cpp")
@@ -13,4 +17,4 @@ foreach(FILE ${TESTS})
 endforeach()
 
 # Parallel unit testing
-# add_subdirectory(mpi)
+add_subdirectory(mpi)

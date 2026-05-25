@@ -140,10 +140,16 @@ public:
      * @param ncols Number of columns
      * @param data Vector of data in row-major format
      */
-    Matrix(std::size_t nrows, std::size_t ncols, std::vector<NumericalType> data) :
+    Matrix(std::size_t nrows, std::size_t ncols, const std::vector<NumericalType>& data) :
         nrows_(nrows),
         ncols_(ncols),
         data_(data)
+            {}
+
+    Matrix(std::size_t nrows, std::size_t ncols, std::vector<NumericalType>&& data) :
+        nrows_(nrows),
+        ncols_(ncols),
+        data_(std::move(data))
             {}
 
     /**
@@ -164,11 +170,9 @@ public:
      * 
      * @param A Other matrix
      */
-    Matrix(const Matrix& A) :
-        nrows_(A.nrows()),
-        ncols_(A.ncols()),
-        data_(A.data())
-            {}
+    Matrix(const Matrix& A) = default;
+
+    Matrix(Matrix&& A) noexcept = default;
 
     /**
      * @brief Copy assignment operator
@@ -176,15 +180,9 @@ public:
      * @param rhs RHS matrix
      * @return Matrix<NumericalType>& 
      */
-    Matrix<NumericalType>& operator=(const Matrix<NumericalType>& rhs) {
-        if (&rhs != this) {
-            nrows_ = rhs.nrows();
-            ncols_ = rhs.ncols();
-            data_ = rhs.data();
-            return *this;
-        }
-        return *this;
-    }
+    Matrix<NumericalType>& operator=(const Matrix<NumericalType>& rhs) = default;
+
+    Matrix<NumericalType>& operator=(Matrix<NumericalType>&& rhs) noexcept = default;
 
     /**
      * @brief Returns the number of rows
@@ -219,7 +217,7 @@ public:
      * 
      * @return std::vector<NumericalType> 
      */
-    std::vector<NumericalType> data() const { return data_; }
+    const std::vector<NumericalType>& data() const { return data_; }
 
     /**
      * @brief Non-const version of the data vector
@@ -235,6 +233,8 @@ public:
      */
     NumericalType* dataPointer() { return data_.data(); }
 
+    const NumericalType* dataPointer() const { return data_.data(); }
+
     /**
      * @brief Getter function for entry A[i,j]
      * 
@@ -242,7 +242,7 @@ public:
      * @param j Column index
      * @return NumericalType 
      */
-    NumericalType getEntry(std::size_t i, std::size_t j) {
+    NumericalType getEntry(std::size_t i, std::size_t j) const {
         return data_[flattenIndex_(i,j)];
     }
 
@@ -257,6 +257,10 @@ public:
         return data_[flattenIndex_(i,j)];
     }
 
+    const NumericalType& operator()(std::size_t i, std::size_t j) const {
+        return data_[flattenIndex_(i,j)];
+    }
+
     /**
      * @brief Getter function for range of entries A[a:b, c:d]
      * 
@@ -266,7 +270,7 @@ public:
      * @param d Upper column index
      * @return Matrix<NumericalType> 
      */
-    Matrix<NumericalType> operator()(std::size_t a, std::size_t b, std::size_t c, std::size_t d) {
+    Matrix<NumericalType> operator()(std::size_t a, std::size_t b, std::size_t c, std::size_t d) const {
         Matrix<NumericalType> res((b - a) + 1, (d - c) + 1);
         for (auto i = 0; i < res.nrows(); i++) {
             for (auto j = 0; j < res.ncols(); j++) {
@@ -282,11 +286,10 @@ public:
      * @param row_index Row index 
      * @return Vector<NumericalType> 
      */
-    Vector<NumericalType> getRow(std::size_t row_index) {
+    Vector<NumericalType> getRow(std::size_t row_index) const {
         Vector<NumericalType> res(ncols_);
-        Matrix<NumericalType> rowMatrix = operator()(row_index, row_index, 0, ncols_ - 1);
         for (auto j = 0; j < ncols_; j++) {
-            res[j] = rowMatrix(0, j);
+            res[j] = operator()(row_index, j);
         }
         return res;
     }
@@ -297,11 +300,10 @@ public:
      * @param col_index Column index
      * @return Vector<NumericalType> 
      */
-    Vector<NumericalType> getCol(std::size_t col_index) {
+    Vector<NumericalType> getCol(std::size_t col_index) const {
         Vector<NumericalType> res(nrows_);
-        Matrix<NumericalType> colMatrix = operator()(0, nrows_ - 1, col_index, col_index);
-        for (auto i = 0; i < ncols_; i++) {
-            res[i] = colMatrix(i, 0);
+        for (auto i = 0; i < nrows_; i++) {
+            res[i] = operator()(i, col_index);
         }
         return res;
     }
@@ -313,7 +315,7 @@ public:
      * @param J Column index set
      * @return Matrix<NumericalType> 
      */
-    Matrix<NumericalType> getFromIndexSet(Vector<int> I, Vector<int> J) {
+    Matrix<NumericalType> getFromIndexSet(const Vector<int>& I, const Vector<int>& J) const {
         if (I.size() > nrows_) {
             std::string error_msg = "[EllipticForest::Matrix::getFromIndexSet] Size of index set `I` is greater than number of rows in `this`:\n";
             error_msg += "\tI.size() = " + std::to_string(I.size()) + "\n";
@@ -332,13 +334,13 @@ public:
         Matrix<NumericalType> res(I.size(), J.size());
         for (auto i = 0; i < I.size(); i++) {
             for (auto j = 0; j < J.size(); j++) {
-                if (I[i] > nrows_ || I[i] < 0) {
+                if (I[i] < 0 || static_cast<std::size_t>(I[i]) >= nrows_) {
                     std::string error_msg = "[EllipticForest::Matrix::getFromIndexSet] Index in `I` is out of range:\n";
                     error_msg += "\ti = " + std::to_string(i) + "\n";
                     error_msg += "\tI[i] = " + std::to_string(I[i]) + "\n";
                     error_msg += "\tnrows = " + std::to_string(nrows_) + "\n";
                 }
-                if (J[j] > ncols_ || J[j] < 0) {
+                if (J[j] < 0 || static_cast<std::size_t>(J[j]) >= ncols_) {
                     std::string error_msg = "[EllipticForest::Matrix::getFromIndexSet] Index in `J` is out of range:\n";
                     error_msg += "\tj = " + std::to_string(j) + "\n";
                     error_msg += "\tJ[j] = " + std::to_string(J[j]) + "\n";
@@ -358,7 +360,7 @@ public:
      * @param J Column index set
      * @return Matrix<NumericalType> 
      */
-    Matrix<NumericalType> operator()(Vector<int> I, Vector<int> J) {
+    Matrix<NumericalType> operator()(const Vector<int>& I, const Vector<int>& J) const {
         return getFromIndexSet(I,J);
     }
 
@@ -368,8 +370,8 @@ public:
      * @param row_index Row index
      * @param vec Vector to set
      */
-    void setRow(std::size_t row_index, Vector<NumericalType>& vec) {
-        if (row_index > nrows_) {
+    void setRow(std::size_t row_index, const Vector<NumericalType>& vec) {
+        if (row_index >= nrows_) {
             std::string error_msg = "[EllipticForest::Matrix::setRow] `row_index` exceeds matrix size:\n";
             error_msg += "\trowIndex = " + std::to_string(row_index) + "\n";
             error_msg += "\tnrows = " + std::to_string(nrows_) + "\n";
@@ -396,8 +398,8 @@ public:
      * @param col_index Column index
      * @param vec Vector to set
      */
-    void setColumn(std::size_t col_index, Vector<NumericalType>& vec) {
-        if (col_index > ncols_) {
+    void setColumn(std::size_t col_index, const Vector<NumericalType>& vec) {
+        if (col_index >= ncols_) {
             std::string error_msg = "[EllipticForest::Matrix::setColumn] `col_index` exceeds matrix size:\n";
             error_msg += "\tcolIndex = " + std::to_string(col_index) + "\n";
             error_msg += "\tncols = " + std::to_string(ncols_) + "\n";
@@ -427,7 +429,7 @@ public:
      * @param C Vector containing number of columns in each block
      * @return Matrix<NumericalType> Permuted matrix
      */
-    Matrix<NumericalType> blockPermute(Vector<int> I, Vector<int> J, Vector<int> R, Vector<int> C) {
+    Matrix<NumericalType> blockPermute(const Vector<int>& I, const Vector<int>& J, const Vector<int>& R, const Vector<int>& C) const {
         std::size_t rowCheck = 0;
         for (auto r = 0; r < R.size(); r++) rowCheck += R[r];
         if (rowCheck != nrows_) {
@@ -480,7 +482,7 @@ public:
      * @param col_length Column length
      * @return Matrix<NumericalType> 
      */
-    Matrix<NumericalType> getBlock(std::size_t row_index, std::size_t col_index, std::size_t row_length, std::size_t col_length) {
+    Matrix<NumericalType> getBlock(std::size_t row_index, std::size_t col_index, std::size_t row_length, std::size_t col_length) const {
         if (row_index + row_length > nrows_) {
             std::string error_msg = "[EllipticForest::Matrix::getBlock] Row size exceeds matrix size:\n";
             error_msg += "\trowIndex = " + std::to_string(row_index) + "\n";
@@ -516,7 +518,7 @@ public:
      * @param col_index Starting column index
      * @param mat Sub-matrix to set
      */
-    void setBlock(std::size_t row_index, std::size_t col_index, Matrix<NumericalType>& mat) {
+    void setBlock(std::size_t row_index, std::size_t col_index, const Matrix<NumericalType>& mat) {
         if (row_index + mat.nrows() > nrows_) {
             std::string error_msg = "[EllipticForest::Matrix::setBlock] Row size exceeds matrix size:\n";
             error_msg += "\trowIndex = " + std::to_string(row_index) + "\n";
@@ -546,7 +548,7 @@ public:
      * 
      * @return Matrix<NumericalType> 
      */
-    Matrix<NumericalType> T() {
+    Matrix<NumericalType> T() const {
         Matrix<NumericalType> res(ncols_, nrows_);
         for (auto j = 0; j < ncols_; j++) {
             for (auto i = 0; i < nrows_; i++) {
@@ -600,7 +602,7 @@ public:
      * @param rhs RHS matrix
      * @return Matrix<NumericalType>& 
      */
-    Matrix<NumericalType>& operator+=(Matrix<NumericalType>& rhs) {
+    Matrix<NumericalType>& operator+=(const Matrix<NumericalType>& rhs) {
         if (rhs.nrows() != nrows_) {
             std::string error_msg = "[EllipticForest::Matrix::operator+=] Number of rows in `rhs` is not equal to number of rows in `this`:";
             error_msg += "\trhs.nrows = " + std::to_string(rhs.nrows()) + "\n";
@@ -645,7 +647,7 @@ public:
      * @param rhs RHS matrix
      * @return Matrix<NumericalType>& 
      */
-    Matrix<NumericalType>& operator-=(Matrix<NumericalType>& rhs) {
+    Matrix<NumericalType>& operator-=(const Matrix<NumericalType>& rhs) {
         if (rhs.nrows() != nrows_) {
             std::string error_msg = "[EllipticForest::Matrix::operator-=] Number of rows in `rhs` is not equal to number of rows in `this`:";
             error_msg += "\trhs.nrows = " + std::to_string(rhs.nrows()) + "\n";
@@ -693,7 +695,7 @@ public:
     Matrix<NumericalType>& operator*=(NumericalType rhs) {
         for (auto i = 0; i < nrows_; i++) {
             for (auto j = 0; j < ncols_; j++) {
-                operator()(i, j) += rhs;
+                operator()(i, j) *= rhs;
             }
         }
         return *this;
@@ -708,15 +710,15 @@ private:
      * @param j Column index
      * @return std::size_t 
      */
-    std::size_t flattenIndex_(std::size_t i, std::size_t j) {
-        if (i < 0 || i > nrows_) {
+    std::size_t flattenIndex_(std::size_t i, std::size_t j) const {
+        if (i >= nrows_) {
             std::string error_msg = "[EllipticForest::Matrix::flattenIndex] Index `i` is outside of range:\n";
             error_msg += "\ti = " + std::to_string(i) + "\n";
             error_msg += "\tnrows = " + std::to_string(nrows_) + "\n";
             std::cerr << error_msg << std::endl;
             throw std::out_of_range(error_msg);
         }
-        if (j < 0 || j > ncols_) {
+        if (j >= ncols_) {
             std::string error_msg = "[EllipticForest::Matrix::flattenIndex] Index `j` is outside of range:\n";
             error_msg += "\tj = " + std::to_string(j) + "\n";
             error_msg += "\tncols = " + std::to_string(ncols_) + "\n";
@@ -737,7 +739,7 @@ private:
  * @return Matrix<NumericalType> 
  */
 template<typename NumericalType>
-Matrix<NumericalType> operator+(Matrix<NumericalType>& A, Matrix<NumericalType>& B) {
+Matrix<NumericalType> operator+(const Matrix<NumericalType>& A, const Matrix<NumericalType>& B) {
     Matrix<NumericalType> C = A;
     C += B;
     return C;
@@ -752,7 +754,7 @@ Matrix<NumericalType> operator+(Matrix<NumericalType>& A, Matrix<NumericalType>&
  * @return Matrix<NumericalType> 
  */
 template<typename NumericalType>
-Matrix<NumericalType> operator-(Matrix<NumericalType>& A, Matrix<NumericalType>& B) {
+Matrix<NumericalType> operator-(const Matrix<NumericalType>& A, const Matrix<NumericalType>& B) {
     Matrix<NumericalType> C = A;
     C -= B;
     return C;
@@ -767,7 +769,7 @@ Matrix<NumericalType> operator-(Matrix<NumericalType>& A, Matrix<NumericalType>&
  * @return Matrix<NumericalType> 
  */
 template<typename NumericalType>
-Matrix<NumericalType> operator*(NumericalType a, Matrix<NumericalType>& A) {
+Matrix<NumericalType> operator*(NumericalType a, const Matrix<NumericalType>& A) {
     Matrix<NumericalType> res(A.nrows(), A.ncols());
     for (auto i = 0; i < res.nrows(); i++) {
         for (auto j = 0; j < res.ncols(); j++) {
@@ -786,7 +788,7 @@ Matrix<NumericalType> operator*(NumericalType a, Matrix<NumericalType>& A) {
  * @param x Right vector
  * @return Vector<double> 
  */
-static Vector<double> operator*(Matrix<double>& A, Vector<double>& x) {
+static Vector<double> operator*(const Matrix<double>& A, const Vector<double>& x) {
     if (A.ncols() != x.size()) {
         std::string error_msg = "[EllipticForest::Matrix::operator*] Invalid matrix and vector dimensions; `A.ncols() != x.size()`:\n";
         error_msg += "\tA.nrows = " + std::to_string(A.nrows()) + "\n";
@@ -802,9 +804,9 @@ static Vector<double> operator*(Matrix<double>& A, Vector<double>& x) {
     int M_ = A.ncols();
     int N_ = A.nrows();
     double ALPHA_ = 1.0;
-    double* A_ = A.dataPointer();
+    double* A_ = const_cast<double*>(A.dataPointer());
     int LDA_ = A.ncols();
-    double* X_ = x.dataPointer();
+    double* X_ = const_cast<double*>(x.dataPointer());
     int INCX_ = 1;
     double BETA_ = 0.0;
     double* Y_ = b.dataPointer();
@@ -824,7 +826,7 @@ static Vector<double> operator*(Matrix<double>& A, Vector<double>& x) {
  * @param B Right matrix
  * @return Matrix<double> 
  */
-static Matrix<double> operator*(Matrix<double>& A, Matrix<double>& B) {
+static Matrix<double> operator*(const Matrix<double>& A, const Matrix<double>& B) {
     if (A.ncols() != B.nrows()) {
         std::string error_msg = "[EllipticForest::Matrix::operator*=] Invalid matrix dimensions, `A` must have same number of columnes as rows in `B`:\n";
         error_msg += "\tA = [" + std::to_string(A.nrows()) + ", " + std::to_string(A.ncols()) + "]\n";
@@ -842,9 +844,9 @@ static Matrix<double> operator*(Matrix<double>& A, Matrix<double>& B) {
     int N_ = B.ncols();
     int K_ = A.ncols(); // B.cols();
     double ALPHA_ = 1.0;
-    double* A_ = A.dataPointer();
+    double* A_ = const_cast<double*>(A.dataPointer());
     int LDA_ = K_;
-    double* B_ = B.dataPointer();
+    double* B_ = const_cast<double*>(B.dataPointer());
     int LDB_ = N_;
     double BETA_ = 0.0;
     double* C_ = CT.dataPointer();
@@ -863,7 +865,7 @@ static Matrix<double> operator*(Matrix<double>& A, Matrix<double>& B) {
  * @param b RHS vector
  * @return Vector<double> 
  */
-static Vector<double> solve(Matrix<double>& A, Vector<double>& b) {
+static Vector<double> solve(const Matrix<double>& A, const Vector<double>& b) {
     if (A.nrows() != A.ncols()) {
         std::string error_msg = "[EllipticForest::Matrix::solve] Matrix `A` is not square:\n";
         error_msg += "\tnrows = " + std::to_string(A.nrows()) + "\n";
@@ -912,7 +914,7 @@ static Vector<double> solve(Matrix<double>& A, Vector<double>& b) {
  * @param B RHS matrix
  * @return Matrix<double> 
  */
-static Matrix<double> solve(Matrix<double>& A, Matrix<double>& B) {
+static Matrix<double> solve(const Matrix<double>& A, const Matrix<double>& B) {
     if (A.nrows() != A.ncols()) {
         std::string error_msg = "[EllipticForest::Matrix::solve] Matrix `A` is not square:\n";
         error_msg += "\tnrows = " + std::to_string(A.nrows()) + "\n";
@@ -960,7 +962,7 @@ static Matrix<double> solve(Matrix<double>& A, Matrix<double>& B) {
  * @return Matrix<NumericalType> 
  */
 template<typename NumericalType>
-Matrix<NumericalType> blockDiagonalMatrix(std::vector<Matrix<NumericalType>> diag) {
+Matrix<NumericalType> blockDiagonalMatrix(const std::vector<Matrix<NumericalType>>& diag) {
 
     std::size_t nrows_total = 0;
     std::size_t ncols_total = 0;
@@ -991,7 +993,7 @@ Matrix<NumericalType> blockDiagonalMatrix(std::vector<Matrix<NumericalType>> dia
  * @return double 
  */
 template<typename NumericalType>
-double matrixInfNorm(Matrix<NumericalType>& A, Matrix<NumericalType>& B) {
+double matrixInfNorm(const Matrix<NumericalType>& A, const Matrix<NumericalType>& B) {
     if (A.nrows() != B.nrows()) {
         std::string error_msg = "[EllipticForest::Matrix::matrixInfNorm] Number of rows in `A` is not equal to number of rows in `B`:";
         error_msg += "\tA.nrows = " + std::to_string(A.nrows()) + "\n";
@@ -1244,12 +1246,43 @@ public:
         local_cols(other.local_cols),
         global_rows(other.global_rows),
         global_cols(other.global_cols),
-        is_created(other.is_created),
-        mat(other.mat)
-            {}
+        is_created(false),
+        mat(NULL) {
+
+        if (other.is_created && other.mat != NULL) {
+            MatDuplicate(other.mat, MAT_COPY_VALUES, &mat);
+            is_created = true;
+        }
+
+    }
+
+    ParallelMatrix& operator=(const ParallelMatrix& other) {
+        if (this != &other) {
+            if (is_created && mat != NULL) {
+                MatDestroy(&mat);
+            }
+            comm_ = other.comm_;
+            rank_ = other.rank_;
+            size_ = other.size_;
+            local_rows = other.local_rows;
+            local_cols = other.local_cols;
+            global_rows = other.global_rows;
+            global_cols = other.global_cols;
+            is_created = false;
+            mat = NULL;
+            if (other.is_created && other.mat != NULL) {
+                MatDuplicate(other.mat, MAT_COPY_VALUES, &mat);
+                is_created = true;
+            }
+        }
+        return *this;
+    }
 
     ParallelMatrix& operator=(ParallelMatrix&& other) {
         if (this != &other) {
+            if (is_created && mat != NULL) {
+                MatDestroy(&mat);
+            }
             MPIObject::operator=(std::move(other));
             local_rows = other.local_rows;
             local_cols = other.local_cols;
@@ -1270,7 +1303,7 @@ public:
 
     ~ParallelMatrix() {
         // printf("[RANK %i/%i] Calling ParallelMatrix destructor.\n", this->getRank(), this->getSize());
-        if (is_created) {
+        if (is_created && mat != NULL) {
             // printf("[RANK %i/%i] Destroying Mat...\n", this->getRank(), this->getSize());
             MatDestroy(&mat);
         }
@@ -1317,13 +1350,13 @@ public:
         return MatSetValue(mat, row_index, col_index, value, mode);
     }
 
-    Petsc::ErrorCode setValues(Vector<int> row_indices, Vector<int> col_indices, Matrix<NumericalType> values, Petsc::InsertMode mode) {
+    Petsc::ErrorCode setValues(const Vector<int>& row_indices, const Vector<int>& col_indices, const Matrix<NumericalType>& values, Petsc::InsertMode mode) {
         int m = row_indices.size();
         int n = col_indices.size();
         return MatSetValues(mat, m, row_indices.data().data(), n, col_indices.data().data(), values.data().data(), mode);
     }
 
-    Petsc::ErrorCode setValues(Vector<int> row_indices, Vector<int> col_indices, Vector<NumericalType> values, Petsc::InsertMode mode) {
+    Petsc::ErrorCode setValues(const Vector<int>& row_indices, const Vector<int>& col_indices, const Vector<NumericalType>& values, Petsc::InsertMode mode) {
         return MatSetValues(mat, row_indices.size(), row_indices.data().data(), col_indices.size(), col_indices.data().data(), values.data().data(), mode);
     }
 
@@ -1331,11 +1364,11 @@ public:
         return MatGetValue(mat, row_index, col_index, &value);
     }
 
-    Petsc::ErrorCode getValues(Vector<int> row_indices, Vector<int> col_indices, Matrix<NumericalType>& values) {
+    Petsc::ErrorCode getValues(const Vector<int>& row_indices, const Vector<int>& col_indices, Matrix<NumericalType>& values) {
         return MatGetValues(mat, row_indices.size(), row_indices.data().data(), col_indices.size(), col_indices.data().data(), values.dataPointer());
     }
 
-    Petsc::ErrorCode getValues(Vector<int> row_indices, Vector<int> col_indices, Vector<NumericalType>& values) {
+    Petsc::ErrorCode getValues(const Vector<int>& row_indices, const Vector<int>& col_indices, Vector<NumericalType>& values) {
         return MatGetValues(mat, row_indices.size(), row_indices.data().data(), col_indices.size(), col_indices.data().data(), values.dataPointer());
     }
 

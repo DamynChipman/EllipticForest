@@ -19,6 +19,16 @@ void TEST_std_vector() {
     for (auto& i : gathered)
         printf("%i, ", i);
     printf("]\n");
+
+    for (int source_rank = 0; source_rank < size; source_rank++) {
+        for (int i = 0; i < data_size; i++) {
+            int index = source_rank*data_size + i;
+            if (gathered[index] != index) {
+                printf("[RANK %i/%i] unexpected gathered[%i] = %i\n", rank, size, index, gathered[index]);
+                MPI_Abort(MPI_COMM_WORLD, 1);
+            }
+        }
+    }
 }
 
 void TEST_ef_vector() {
@@ -34,6 +44,16 @@ void TEST_ef_vector() {
     for (auto& i : gathered.data())
         printf("%i, ", i);
     printf("]\n");
+
+    for (int source_rank = 0; source_rank < size; source_rank++) {
+        for (int i = 0; i < data_size; i++) {
+            int index = source_rank*data_size + i;
+            if (gathered[index] != index) {
+                printf("[RANK %i/%i] unexpected gathered[%i] = %i\n", rank, size, index, gathered[index]);
+                MPI_Abort(MPI_COMM_WORLD, 2);
+            }
+        }
+    }
 }
 
 int main(void) {

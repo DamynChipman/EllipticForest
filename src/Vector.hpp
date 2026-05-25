@@ -95,29 +95,25 @@ public:
      * 
      * @param vec std::vector to construct from
      */
-    Vector(std::vector<NumericalType> vec) : size_(vec.size()), data_(vec) {}
+    Vector(const std::vector<NumericalType>& vec) : size_(vec.size()), data_(vec) {}
+
+    Vector(std::vector<NumericalType>&& vec) : size_(vec.size()), data_(std::move(vec)) {}
 
     /**
      * @brief Copy constructor
      * 
      * @param v 
      */
-    Vector(Vector& v) {
-        std::size_t sizeCopy = v.size();
-        std::vector<NumericalType> dataCopy = v.data();
-        size_ = sizeCopy;
-        data_ = dataCopy;
-    }
+    Vector(Vector& v) : Vector(static_cast<const Vector&>(v)) {}
     
     /**
      * @brief Copy constructor
      * 
      * @param v 
      */
-    Vector(const Vector& v) {
-        size_ = v.size();
-        data_ = v.data();
-    }
+    Vector(const Vector& v) = default;
+
+    Vector(Vector&& v) noexcept = default;
 
     /**
      * @brief Copy assignment
@@ -125,14 +121,9 @@ public:
      * @param rhs 
      * @return Vector<NumericalType>& 
      */
-    Vector<NumericalType>& operator=(const Vector<NumericalType>& rhs) {
-        if (&rhs != this) {
-            size_ = rhs.size();
-            data_ = rhs.data();
-            return *this;
-        }
-        return *this;
-    }
+    Vector<NumericalType>& operator=(const Vector<NumericalType>& rhs) = default;
+
+    Vector<NumericalType>& operator=(Vector<NumericalType>&& rhs) noexcept = default;
 
     /**
      * @brief Get an entry in the vector
@@ -144,7 +135,7 @@ public:
      * @return NumericalType Value of entry
      */
     NumericalType getEntry(std::size_t index) {
-        if (index > size_ || index < 0) {
+        if (index >= size_) {
             std::string errorMessage = "[EllipticForest::Vector::getEntry] `index` is out of range:\n";
             errorMessage += "\tindex = " + std::to_string(index) + "\n";
             errorMessage += "\tsize = " + std::to_string(size_) + "\n";
@@ -164,7 +155,7 @@ public:
      * @return NumericalType& Reference to value in vector
      */
     NumericalType& operator[](std::size_t index) {
-        if (index > size_ || index < 0) {
+        if (index >= size_) {
             std::string errorMessage = "[EllipticForest::Vector::operator[]] `index` is out of range:\n";
             errorMessage += "\tindex = " + std::to_string(index) + "\n";
             errorMessage += "\tsize = " + std::to_string(size_) + "\n";
@@ -184,7 +175,7 @@ public:
      * @return NumericalType& Reference to value in vector
      */
     const NumericalType& operator[](std::size_t index) const {
-        if (index > size_ || index < 0) {
+        if (index >= size_) {
             std::string errorMessage = "[EllipticForest::Vector::operator[]] `index` is out of range:\n";
             errorMessage += "\tindex = " + std::to_string(index) + "\n";
             errorMessage += "\tsize = " + std::to_string(size_) + "\n";
@@ -204,7 +195,18 @@ public:
      * @return NumericalType& Reference to value in vector
      */
     NumericalType& operator()(std::size_t index) {
-        if (index > size_ || index < 0) {
+        if (index >= size_) {
+            std::string errorMessage = "[EllipticForest::Vector::operator()] `index` is out of range:\n";
+            errorMessage += "\tindex = " + std::to_string(index) + "\n";
+            errorMessage += "\tsize = " + std::to_string(size_) + "\n";
+            std::cerr << errorMessage << std::endl;
+            throw std::out_of_range(errorMessage);
+        }
+        return data_[index];
+    }
+
+    const NumericalType& operator()(std::size_t index) const {
+        if (index >= size_) {
             std::string errorMessage = "[EllipticForest::Vector::operator()] `index` is out of range:\n";
             errorMessage += "\tindex = " + std::to_string(index) + "\n";
             errorMessage += "\tsize = " + std::to_string(size_) + "\n";
@@ -249,6 +251,15 @@ public:
      */
     NumericalType* dataPointer() { return data_.data(); }
 
+    const NumericalType* dataPointer() const { return data_.data(); }
+
+    void reserve(std::size_t capacity) { data_.reserve(capacity); }
+
+    void resize(std::size_t size) {
+        size_ = size;
+        data_.resize(size);
+    }
+
     /**
      * @brief Create a new vector of the entries in the range (inclusive)
      * 
@@ -259,7 +270,7 @@ public:
      * @return Vector<NumericalType> Vector of size `(b - a) + 1` with entries
      */
     Vector<NumericalType> getRange(std::size_t a, std::size_t b) {
-        if (a > size_ || b > size_ || a < 0 || b < 0) {
+        if (a >= size_ || b >= size_ || a > b) {
             std::string errorMessage = "[EllipticForest::Vector::getRange] `a` or `b` is outside of range of vector:\n";
             errorMessage += "\ta = " + std::to_string(a) + "\n";
             errorMessage += "\tb = " + std::to_string(b) + "\n";
@@ -270,7 +281,7 @@ public:
 
         Vector<NumericalType> v((b - a) + 1);
         for (auto i = 0; i < v.size(); i++) {
-            v(i) = a + i;
+            v(i) = data_[a + i];
         }
         return v;
     }
@@ -285,7 +296,7 @@ public:
      * @return Vector<NumericalType> Vector of size `(b - a) + 1` with entries
      */
     Vector<NumericalType> operator()(std::size_t a, std::size_t b) {
-        if (a > size_ || b > size_ || a < 0 || b < 0) {
+        if (a >= size_ || b >= size_ || a > b) {
             std::string errorMessage = "[EllipticForest::Vector::operator()] `a` or `b` is outside of range of vector:\n";
             errorMessage += "\ta = " + std::to_string(a) + "\n";
             errorMessage += "\tb = " + std::to_string(b) + "\n";
@@ -296,7 +307,7 @@ public:
 
         Vector<NumericalType> v((b - a) + 1);
         for (auto i = 0; i < v.size(); i++) {
-            v(i) = a + i;
+            v(i) = data_[a + i];
         }
         return v;
     }
@@ -319,10 +330,7 @@ public:
         }
 
         Vector<NumericalType> res(length);
-        auto ii = 0;
-        for (auto i = startIndex; i < startIndex + length; i++) {
-            res[ii++] = data_[i];
-        }
+        std::copy_n(data_.begin() + startIndex, length, res.dataNoConst().begin());
         return res;
 
     }
@@ -343,9 +351,7 @@ public:
             throw std::out_of_range(errorMessage);
         }
 
-        for (auto i = startIndex; i < startIndex + vec.size(); i++) {
-            data_[i] = vec[i - startIndex];
-        }
+        std::copy(vec.data().begin(), vec.data().end(), data_.begin() + startIndex);
     }
 
     /**
@@ -366,7 +372,7 @@ public:
      * @param I The index set of indices
      * @return Vector<NumericalType> Vector of size `I.size()` with entries from index set
      */
-    Vector<NumericalType> getFromIndexSet(Vector<int> I) {
+    Vector<NumericalType> getFromIndexSet(const Vector<int>& I) {
         if (I.size() > size_) {
             std::string errorMessage = "[EllipticForest::Vector::operator()] `Size of index set `I` is greater than size of vector:\n";
             errorMessage += "\tI.size() = " + std::to_string(I.size()) + "\n";
@@ -377,7 +383,7 @@ public:
 
         Vector<NumericalType> res(I.size());
         for (auto i = 0; i < I.size(); i++) {
-            if (I[i] > size_ || I[i] < 0) {
+            if (I[i] < 0 || static_cast<std::size_t>(I[i]) >= size_) {
                 std::string errorMessage = "[EllipticForest::Vector::operator()] Index in `I` is out of range:\n";
                 errorMessage += "\ti = " + std::to_string(i) + "\n";
                 errorMessage += "\tI[i] = " + std::to_string(I[i]) + "\n";
@@ -385,7 +391,7 @@ public:
                 std::cerr << errorMessage << std::endl;
                 throw std::out_of_range(errorMessage);
             }
-            res(i) = operator()(I(i));
+            res(i) = data_[I[i]];
         }
         return res;
     }
@@ -398,29 +404,7 @@ public:
      * @param I The index set of indices
      * @return Vector<NumericalType> Vector of size `I.size()` with entries from index set
      */
-    Vector<NumericalType> operator()(Vector<int> I) {
-        if (I.size() > size_) {
-            std::string errorMessage = "[EllipticForest::Vector::operator()] `Size of index set `I` is greater than size of vector:\n";
-            errorMessage += "\tI.size() = " + std::to_string(I.size()) + "\n";
-            errorMessage += "\tsize = " + std::to_string(size_) + "\n";
-            std::cerr << errorMessage << std::endl;
-            throw std::out_of_range(errorMessage);
-        }
-
-        Vector<NumericalType> res(I.size());
-        for (auto i = 0; i < I.size(); i++) {
-            if (I[i] > size_ || I[i] < 0) {
-                std::string errorMessage = "[EllipticForest::Vector::operator()] Index in `I` is out of range:\n";
-                errorMessage += "\ti = " + std::to_string(i) + "\n";
-                errorMessage += "\tI[i] = " + std::to_string(I[i]) + "\n";
-                errorMessage += "\tsize = " + std::to_string(size_) + "\n";
-                std::cerr << errorMessage << std::endl;
-                throw std::out_of_range(errorMessage);
-            }
-            res(i) = operator()(I(i));
-        }
-        return res;
-    }
+    Vector<NumericalType> operator()(const Vector<int>& I) { return getFromIndexSet(I); }
 
     /**
      * @brief Permutes blocks of the vector according to I with block sizes S
@@ -429,7 +413,7 @@ public:
      * @param S Vector containing size of each block
      * @return Vector<NumericalType> New permuted vector
      */
-    Vector<NumericalType> blockPermute(Vector<int> I, Vector<int> S) {
+    Vector<NumericalType> blockPermute(const Vector<int>& I, const Vector<int>& S) {
         std::size_t sizeCheck = 0;
         for (auto i = 0; i < S.size(); i++) sizeCheck += S[i];
         if (sizeCheck != size_) {
@@ -633,14 +617,14 @@ public:
     }
 
     /**
-     * @brief Multiplication operator
+     * @brief Dot product
      * 
      * @param rhs RHS vector
      * @return NumericalType 
      */
-    NumericalType operator*(Vector<NumericalType>& rhs) {
+    NumericalType dot(const Vector<NumericalType>& rhs) const {
         if (rhs.size() != size_) {
-            std::string errorMessage = "[EllipticForest::Vector::operator*] Size of `rhs` is not the same of `this`:\n";
+            std::string errorMessage = "[EllipticForest::Vector::dot] Size of `rhs` is not the same of `this`:\n";
             errorMessage += "\trhs.size() = " + std::to_string(rhs.size()) + "\n";
             errorMessage += "\tsize = " + std::to_string(size_) + "\n";
             std::cerr << errorMessage << std::endl;
@@ -650,6 +634,28 @@ public:
         NumericalType res = 0;
         for (auto i = 0; i < size_; i++) {
             res += rhs[i] * data_[i];
+        }
+        return res;
+    }
+
+    /**
+     * @brief Multiplication operator (entry-wise multiplication)
+     * 
+     * @param rhs RHS vector
+     * @return Vector<NumericalType>
+     */
+    Vector<NumericalType> operator*(const Vector<NumericalType>& rhs) const {
+        if (rhs.size() != size_) {
+            std::string errorMessage = "[EllipticForest::Vector::operator*] Size of `rhs` is not the same of `this`:\n";
+            errorMessage += "\trhs.size() = " + std::to_string(rhs.size()) + "\n";
+            errorMessage += "\tsize = " + std::to_string(size_) + "\n";
+            std::cerr << errorMessage << std::endl;
+            throw std::invalid_argument(errorMessage);
+        }
+
+        Vector<NumericalType> res(size_);
+        for (auto i = 0; i < size_; i++) {
+            res[i] = rhs[i] * data_[i];
         }
         return res;
     }
@@ -779,7 +785,7 @@ static Vector<int> vectorRange(int start, int end) {
  * @return Vector<NumericalType> 
  */
 template<typename NumericalType>
-Vector<NumericalType> operator*(NumericalType lhs, Vector<NumericalType> rhs) {
+Vector<NumericalType> operator*(NumericalType lhs, const Vector<NumericalType>& rhs) {
     Vector<NumericalType> res(rhs.size());
     for (auto i = 0; i < res.size(); i++) {
         res[i] = lhs * rhs[i];
@@ -796,7 +802,7 @@ Vector<NumericalType> operator*(NumericalType lhs, Vector<NumericalType> rhs) {
  * @return Vector<NumericalType> 
  */
 template<typename NumericalType>
-Vector<NumericalType> operator*(Vector<NumericalType> lhs, Vector<NumericalType> rhs) {
+Vector<NumericalType> operator*(const Vector<NumericalType>& lhs, const Vector<NumericalType>& rhs) {
     if (lhs.size() != rhs.size()) {
         std::string errorMessage = "[EllipticForest::Vector::operator*] Sizes of `lhs` and `rhs` are not the same:\n";
         errorMessage += "\tlhs.size = " + std::to_string(lhs.size()) + "\n";
@@ -820,7 +826,7 @@ Vector<NumericalType> operator*(Vector<NumericalType> lhs, Vector<NumericalType>
  * @return Vector<NumericalType> 
  */
 template<typename NumericalType>
-Vector<NumericalType> operator/(Vector<NumericalType> lhs, Vector<NumericalType> rhs) {
+Vector<NumericalType> operator/(const Vector<NumericalType>& lhs, const Vector<NumericalType>& rhs) {
     if (lhs.size() != rhs.size()) {
         std::string errorMessage = "[EllipticForest::Vector::operator/] Sizes of `lhs` and `rhs` are not the same:\n";
         errorMessage += "\tlhs.size = " + std::to_string(lhs.size()) + "\n";
@@ -843,7 +849,7 @@ Vector<NumericalType> operator/(Vector<NumericalType> lhs, Vector<NumericalType>
  * @return Vector<NumericalType> 
  */
 template<typename NumericalType>
-Vector<NumericalType> concatenate(std::vector<Vector<NumericalType>> vectors) {
+Vector<NumericalType> concatenate(const std::vector<Vector<NumericalType>>& vectors) {
     std::size_t nEntries = 0;
     for (auto& v : vectors) nEntries += v.size();
     Vector<NumericalType> res(nEntries);
@@ -865,8 +871,15 @@ Vector<NumericalType> concatenate(std::vector<Vector<NumericalType>> vectors) {
  */
 template<typename NumericalType>
 Vector<NumericalType> concatenate(std::initializer_list<Vector<NumericalType>> vectors) {
-    std::vector<Vector<NumericalType>> v(vectors);
-    return concatenate(v);
+    std::size_t nEntries = 0;
+    for (auto& v : vectors) nEntries += v.size();
+    Vector<NumericalType> res(nEntries);
+    std::size_t index = 0;
+    for (auto& v : vectors) {
+        std::copy(v.data().begin(), v.data().end(), res.dataNoConst().begin() + index);
+        index += v.size();
+    }
+    return res;
 }
 
 /**
@@ -878,7 +891,7 @@ Vector<NumericalType> concatenate(std::initializer_list<Vector<NumericalType>> v
  * @return double 
  */
 template<typename NumericalType>
-double vectorInfNorm(Vector<NumericalType>& a, Vector<NumericalType>& b) {
+double vectorInfNorm(const Vector<NumericalType>& a, const Vector<NumericalType>& b) {
     if (a.size() != b.size()) {
         std::string errorMessage = "[EllipticForest::Vector::vectorInfNorm] Sizes of `a` and `b` are not the same:\n";
         errorMessage += "\ta.size = " + std::to_string(a.size()) + "\n";
@@ -904,7 +917,7 @@ double vectorInfNorm(Vector<NumericalType>& a, Vector<NumericalType>& b) {
  * @return double 
  */
 template<typename NumericalType>
-double vectorL2Norm(Vector<NumericalType>& a, Vector<NumericalType>& b) {
+double vectorL2Norm(const Vector<NumericalType>& a, const Vector<NumericalType>& b) {
     if (a.size() != b.size()) {
         std::string errorMessage = "[EllipticForest::Vector::vectorInfNorm] Sizes of `a` and `b` are not the same:\n";
         errorMessage += "\ta.size = " + std::to_string(a.size()) + "\n";
@@ -1003,7 +1016,7 @@ int allgather(Vector<T>& send_vector, Vector<T>& recv_vector, int recv_count, Co
  * @return int 
  */
 template<class T>
-int allgatherv(Vector<T>& send_vector, Vector<T>& recv_vector, std::vector<int> recv_counts, std::vector<int> displacements, Communicator comm) {
+int allgatherv(Vector<T>& send_vector, Vector<T>& recv_vector, const std::vector<int>& recv_counts, const std::vector<int>& displacements, Communicator comm) {
     return allgatherv(send_vector.dataNoConst(), recv_vector.dataNoConst(), recv_counts, displacements, comm);
 }
 
@@ -1016,12 +1029,11 @@ protected:
 
     int local_size = 0;
     int global_size = 0;
-    NumericalType* raw_data = nullptr;
     bool is_created = false;
 
 public:
     
-    Petsc::Vec vec;
+    Petsc::Vec vec = NULL;
 
     ParallelVector() :
         MPIObject(MPI_COMM_WORLD)
@@ -1102,14 +1114,81 @@ public:
 
     // }
 
-    ~ParallelVector() {
-        if (is_created) {
-            VecDestroy(&vec);
+    ParallelVector(const ParallelVector& other) :
+        MPIObject(other.getComm()),
+        local_size(other.local_size),
+        global_size(other.global_size),
+        is_created(false),
+        vec(NULL) {
+
+        if (other.is_created && other.vec != NULL) {
+            VecDuplicate(other.vec, &vec);
+            VecCopy(other.vec, vec);
+            is_created = true;
         }
 
-        // if (raw_data != nullptr) {
-        //     delete raw_data;
-        // }
+    }
+
+    ParallelVector& operator=(const ParallelVector& other) {
+        if (this != &other) {
+            if (is_created && vec != NULL) {
+                VecDestroy(&vec);
+            }
+            comm_ = other.comm_;
+            rank_ = other.rank_;
+            size_ = other.size_;
+            local_size = other.local_size;
+            global_size = other.global_size;
+            is_created = false;
+            vec = NULL;
+            if (other.is_created && other.vec != NULL) {
+                VecDuplicate(other.vec, &vec);
+                VecCopy(other.vec, vec);
+                is_created = true;
+            }
+        }
+        return *this;
+    }
+
+    ParallelVector(ParallelVector&& other) noexcept :
+        MPIObject(other.getComm()),
+        local_size(other.local_size),
+        global_size(other.global_size),
+        is_created(other.is_created),
+        vec(other.vec) {
+
+        other.local_size = 0;
+        other.global_size = 0;
+        other.is_created = false;
+        other.vec = NULL;
+
+    }
+
+    ParallelVector& operator=(ParallelVector&& other) noexcept {
+        if (this != &other) {
+            if (is_created && vec != NULL) {
+                VecDestroy(&vec);
+            }
+            comm_ = other.comm_;
+            rank_ = other.rank_;
+            size_ = other.size_;
+            local_size = other.local_size;
+            global_size = other.global_size;
+            is_created = other.is_created;
+            vec = other.vec;
+
+            other.local_size = 0;
+            other.global_size = 0;
+            other.is_created = false;
+            other.vec = NULL;
+        }
+        return *this;
+    }
+
+    ~ParallelVector() {
+        if (is_created && vec != NULL) {
+            VecDestroy(&vec);
+        }
     }
     
     Petsc::ErrorCode create() {
@@ -1133,7 +1212,7 @@ public:
         return VecSetValue(vec, index, value, mode);
     }
 
-    Petsc::ErrorCode setValues(Vector<int> indices, Vector<NumericalType> values, Petsc::InsertMode mode) {
+    Petsc::ErrorCode setValues(const Vector<int>& indices, const Vector<NumericalType>& values, Petsc::InsertMode mode) {
         int N = indices.size();
         return VecSetValues(vec, N, indices.data().data(), values.data().data(), mode);
     }

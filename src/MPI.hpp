@@ -4,6 +4,7 @@
 #include <iostream>
 #include <vector>
 #include <string>
+#include <cassert>
 #include <mpi.h>
 
 namespace EllipticForest {
@@ -14,7 +15,7 @@ namespace MPI {
  * @brief Global head rank of zero
  * 
  */
-static int HEAD_RANK = 0;
+inline constexpr int HEAD_RANK = 0;
 
 /**
  * @brief Type alias for MPI_Comm
@@ -294,8 +295,8 @@ int allgather(T& send_data, T& recv_data, int recv_count, Communicator comm) {
  * @return int 
  */
 template<class T>
-int allgatherv(T& send_data, T& recv_data, std::vector<int> recv_counts, std::vector<int> displacements, Communicator comm) {
-    return MPI_Allgatherv(TypeTraits<T>::getAddress(send_data), TypeTraits<T>::getSize(send_data), TypeTraits<T>::getType(send_data), TypeTraits<T>::getAddress(recv_data), recv_counts.data(), TypeTraits<T>::getType(recv_data), displacements.data(), comm);
+int allgatherv(T& send_data, T& recv_data, const std::vector<int>& recv_counts, const std::vector<int>& displacements, Communicator comm) {
+    return MPI_Allgatherv(TypeTraits<T>::getAddress(send_data), TypeTraits<T>::getSize(send_data), TypeTraits<T>::getType(send_data), TypeTraits<T>::getAddress(recv_data), recv_counts.data(), displacements.data(), TypeTraits<T>::getType(recv_data), comm);
 }
 
 /**
@@ -312,7 +313,10 @@ struct TypeTraits<std::vector<T>> {
      * @param vec Reference to std::vector
      * @return Datatype 
      */
-    static inline Datatype getType(std::vector<T>& vec) { return TypeTraits<T>::getType(vec[0]); }
+    static inline Datatype getType(std::vector<T>&) {
+        T sample{};
+        return TypeTraits<T>::getType(sample);
+    }
 
     /**
      * @brief Returns the size of the std::vector
@@ -328,7 +332,7 @@ struct TypeTraits<std::vector<T>> {
      * @param vec Reference to std::vector
      * @return T* 
      */
-    static inline T* getAddress(std::vector<T>& vec) { return &vec.front(); }
+    static inline T* getAddress(std::vector<T>& vec) { return vec.data(); }
 
 };
 
@@ -413,7 +417,7 @@ int allgather(std::vector<T>& send_data, std::vector<T>& recv_data, int recv_cou
  * @return int 
  */
 template<class T>
-int allgatherv(std::vector<T>& send_data, std::vector<T>& recv_data, std::vector<int> recv_counts, std::vector<int> displacements, Communicator comm) {
+int allgatherv(std::vector<T>& send_data, std::vector<T>& recv_data, const std::vector<int>& recv_counts, const std::vector<int>& displacements, Communicator comm) {
     return MPI_Allgatherv(TypeTraits<std::vector<T>>::getAddress(send_data), TypeTraits<std::vector<T>>::getSize(send_data), TypeTraits<std::vector<T>>::getType(send_data), TypeTraits<std::vector<T>>::getAddress(recv_data), recv_counts.data(), displacements.data(), TypeTraits<std::vector<T>>::getType(recv_data), comm);
 }
 

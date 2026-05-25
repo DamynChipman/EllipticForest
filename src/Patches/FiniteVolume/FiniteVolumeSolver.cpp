@@ -1,6 +1,35 @@
 #include "FiniteVolumeSolver.hpp"
 
+#include <stdexcept>
+
 namespace EllipticForest {
+
+namespace {
+
+void validate_solver_inputs(const FiniteVolumeGrid& grid, const Vector<double>& dirichlet_data, const Vector<double>& rhs_data) {
+    if (dirichlet_data.size() != grid.numBoundaryCells()) {
+        std::string error_msg = "[EllipticForest::FiniteVolumeSolver] Invalid Dirichlet data size:\n";
+        error_msg += "\tdirichlet_data.size = " + std::to_string(dirichlet_data.size()) + "\n";
+        error_msg += "\texpected = " + std::to_string(grid.numBoundaryCells()) + "\n";
+        throw std::invalid_argument(error_msg);
+    }
+    if (rhs_data.size() != grid.numCells()) {
+        std::string error_msg = "[EllipticForest::FiniteVolumeSolver] Invalid RHS data size:\n";
+        error_msg += "\trhs_data.size = " + std::to_string(rhs_data.size()) + "\n";
+        error_msg += "\texpected = " + std::to_string(grid.numCells()) + "\n";
+        throw std::invalid_argument(error_msg);
+    }
+}
+
+Vector<double> copy_boundary_side(const FiniteVolumeGrid& grid, const Vector<double>& data, BoundarySide side) {
+    Vector<double> side_data(grid.boundarySize(side));
+    for (std::size_t i = 0; i < side_data.size(); i++) {
+        side_data[i] = data[grid.boundaryIndex(side, i)];
+    }
+    return side_data;
+}
+
+} // NAMESPACE : anonymous
 
 FiniteVolumeSolver::FiniteVolumeSolver() :
     MPIObject(MPI_COMM_SELF)
@@ -22,15 +51,11 @@ std::string FiniteVolumeSolver::name() {
     return "FiniteVolumeSolver";
 }
 
-Vector<double> FiniteVolumeSolver::solve(FiniteVolumeGrid& grid, Vector<double>& dirichlet_data, Vector<double>& rhs_data) {
+Vector<double> FiniteVolumeSolver::solve(const FiniteVolumeGrid& grid, const Vector<double>& dirichlet_data, const Vector<double>& rhs_data) {
+
+    validate_solver_inputs(grid, dirichlet_data, rhs_data);
 
     if (solver_type == FiniteVolumeSolverType::FivePointStencil) {
-        // Unpack Dirichlet data
-        int nside = grid.nx();
-        Vector<double> g_west = dirichlet_data.getSegment(0*nside, nside);
-        Vector<double> g_east = dirichlet_data.getSegment(1*nside, nside);
-        Vector<double> g_south = dirichlet_data.getSegment(2*nside, nside);
-        Vector<double> g_north = dirichlet_data.getSegment(3*nside, nside);
 
         // Unpack grid data
         int nx = grid.nx();
@@ -39,13 +64,13 @@ Vector<double> FiniteVolumeSolver::solve(FiniteVolumeGrid& grid, Vector<double>&
         double dx = grid.dx();
         double dy = grid.dy();
 
-        // Get Petsc data
-        // ParallelMatrix<double> A(MPI_COMM_SELF, N, N, N, N, MATDENSE);
+        // Assemble the five-point operator sparsely. The dense matrix used previously
+        // made patch solves scale as O(N^2) in memory for an O(N) stencil.
         Mat A;
         MatCreate(MPI_COMM_SELF, &A);
         MatSetSizes(A, N, N, N, N);
-        // MatSetFromOptions(A);
-        MatSetType(A, MATDENSE);
+        MatSetType(A, MATSEQAIJ);
+        MatSeqAIJSetPreallocation(A, 5, NULL);
         MatSetUp(A);
 
         Vec f;
@@ -103,7 +128,7 @@ Vector<double> FiniteVolumeSolver::solve(FiniteVolumeGrid& grid, Vector<double>&
                     idxn[0] = JE; v[0] = cE;
                     idxn[1] = JN; v[1] = cN;
                     idxn[2] = JC; v[2] = cC - cW - cS;
-                    f_boundary = -2.0*(cW*g_west[j] + cS*g_south[i]);
+                    f_boundary = -2.0*(cW*dirichlet_data[grid.boundaryIndex(BoundarySide::West, j)] + cS*dirichlet_data[grid.boundaryIndex(BoundarySide::South, i)]);
                     VecSetValue(f, IC, f_boundary, ADD_VALUES);
                 }
                 else if (i == nx-1 && j == 0) {
@@ -112,7 +137,7 @@ Vector<double> FiniteVolumeSolver::solve(FiniteVolumeGrid& grid, Vector<double>&
                     idxn[0] = JW; v[0] = cW;
                     idxn[1] = JN; v[1] = cN;
                     idxn[2] = JC; v[2] = cC - cE - cS;
-                    f_boundary = -2.0*(cE*g_east[j] + cS*g_south[i]);
+                    f_boundary = -2.0*(cE*dirichlet_data[grid.boundaryIndex(BoundarySide::East, j)] + cS*dirichlet_data[grid.boundaryIndex(BoundarySide::South, i)]);
                     VecSetValue(f, IC, f_boundary, ADD_VALUES);
                 }
                 else if (i == 0 && j == ny-1) {
@@ -121,7 +146,7 @@ Vector<double> FiniteVolumeSolver::solve(FiniteVolumeGrid& grid, Vector<double>&
                     idxn[0] = JE; v[0] = cE;
                     idxn[1] = JS; v[1] = cS;
                     idxn[2] = JC; v[2] = cC - cW - cN;
-                    f_boundary = -2.0*(cW*g_west[j] + cN*g_north[i]);
+                    f_boundary = -2.0*(cW*dirichlet_data[grid.boundaryIndex(BoundarySide::West, j)] + cN*dirichlet_data[grid.boundaryIndex(BoundarySide::North, i)]);
                     VecSetValue(f, IC, f_boundary, ADD_VALUES);
                 }
                 else if (i == nx-1 && j == ny-1) {
@@ -130,7 +155,7 @@ Vector<double> FiniteVolumeSolver::solve(FiniteVolumeGrid& grid, Vector<double>&
                     idxn[0] = JW; v[0] = cW;
                     idxn[1] = JS; v[1] = cS;
                     idxn[2] = JC; v[2] = cC - cE - cN;
-                    f_boundary = -2.0*(cE*g_east[j] + cN*g_north[i]);
+                    f_boundary = -2.0*(cE*dirichlet_data[grid.boundaryIndex(BoundarySide::East, j)] + cN*dirichlet_data[grid.boundaryIndex(BoundarySide::North, i)]);
                     VecSetValue(f, IC, f_boundary, ADD_VALUES);
                 }
                 else if (i == 0) {
@@ -140,7 +165,7 @@ Vector<double> FiniteVolumeSolver::solve(FiniteVolumeGrid& grid, Vector<double>&
                     idxn[1] = JN; v[1] = cN;
                     idxn[2] = JS; v[2] = cS;
                     idxn[3] = JC; v[3] = cC - cW;
-                    f_boundary = -2.0*(cW*g_west[j]);
+                    f_boundary = -2.0*(cW*dirichlet_data[grid.boundaryIndex(BoundarySide::West, j)]);
                     VecSetValue(f, IC, f_boundary, ADD_VALUES);
                 }
                 else if (i == nx-1) {
@@ -150,7 +175,7 @@ Vector<double> FiniteVolumeSolver::solve(FiniteVolumeGrid& grid, Vector<double>&
                     idxn[1] = JN; v[1] = cN;
                     idxn[2] = JS; v[2] = cS;
                     idxn[3] = JC; v[3] = cC - cE;
-                    f_boundary = -2.0*(cE*g_east[j]);
+                    f_boundary = -2.0*(cE*dirichlet_data[grid.boundaryIndex(BoundarySide::East, j)]);
                     VecSetValue(f, IC, f_boundary, ADD_VALUES);
                 }
                 else if (j == 0) {
@@ -160,7 +185,7 @@ Vector<double> FiniteVolumeSolver::solve(FiniteVolumeGrid& grid, Vector<double>&
                     idxn[1] = JW; v[1] = cW;
                     idxn[2] = JN; v[2] = cN;
                     idxn[3] = JC; v[3] = cC - cS;
-                    f_boundary = -2.0*(cS*g_south[i]);
+                    f_boundary = -2.0*(cS*dirichlet_data[grid.boundaryIndex(BoundarySide::South, i)]);
                     VecSetValue(f, IC, f_boundary, ADD_VALUES);
                 }
                 else if (j == ny-1) {
@@ -170,7 +195,7 @@ Vector<double> FiniteVolumeSolver::solve(FiniteVolumeGrid& grid, Vector<double>&
                     idxn[1] = JW; v[1] = cW;
                     idxn[2] = JS; v[2] = cS;
                     idxn[3] = JC; v[3] = cC - cN;
-                    f_boundary = -2.0*(cN*g_north[i]);
+                    f_boundary = -2.0*(cN*dirichlet_data[grid.boundaryIndex(BoundarySide::North, i)]);
                     VecSetValue(f, IC, f_boundary, ADD_VALUES);
                 }
                 else {
@@ -197,8 +222,8 @@ Vector<double> FiniteVolumeSolver::solve(FiniteVolumeGrid& grid, Vector<double>&
         IS row_perm, col_perm;
         Vector<int> idx_row = vectorRange(0, N-1);
         Vector<int> idx_col = vectorRange(0, N-1);
-        ISCreateGeneral(MPI_COMM_WORLD, N, idx_row.data().data(), PETSC_COPY_VALUES, &row_perm);
-        ISCreateGeneral(MPI_COMM_WORLD, N, idx_col.data().data(), PETSC_COPY_VALUES, &col_perm);
+        ISCreateGeneral(MPI_COMM_SELF, N, idx_row.data().data(), PETSC_COPY_VALUES, &row_perm);
+        ISCreateGeneral(MPI_COMM_SELF, N, idx_col.data().data(), PETSC_COPY_VALUES, &col_perm);
         MatFactorInfo mat_factor_info;
         MatFactorInfoInitialize(&mat_factor_info);
 
@@ -211,9 +236,12 @@ Vector<double> FiniteVolumeSolver::solve(FiniteVolumeGrid& grid, Vector<double>&
         VecGetArray(x, &x_data);
         std::vector<double> xv;
         xv.assign(x_data, x_data + N);
+        VecRestoreArray(x, &x_data);
         Vector<double> x_vector(xv);
 
         // Clean up
+        ISDestroy(&row_perm);
+        ISDestroy(&col_perm);
         MatDestroy(&A);
         VecDestroy(&x);
         VecDestroy(&f);
@@ -224,30 +252,31 @@ Vector<double> FiniteVolumeSolver::solve(FiniteVolumeGrid& grid, Vector<double>&
     else if (solver_type == FiniteVolumeSolverType::FISHPACK90) {
         
         // Unpack Dirichlet Data
-        int nside = grid.nx();
-        Vector<double> g_west = dirichlet_data.getSegment(0*nside, nside);
-        Vector<double> g_east = dirichlet_data.getSegment(1*nside, nside);
-        Vector<double> g_south = dirichlet_data.getSegment(2*nside, nside);
-        Vector<double> g_north = dirichlet_data.getSegment(3*nside, nside);
+        Vector<double> g_west = copy_boundary_side(grid, dirichlet_data, BoundarySide::West);
+        Vector<double> g_east = copy_boundary_side(grid, dirichlet_data, BoundarySide::East);
+        Vector<double> g_south = copy_boundary_side(grid, dirichlet_data, BoundarySide::South);
+        Vector<double> g_north = copy_boundary_side(grid, dirichlet_data, BoundarySide::North);
+        int nx = grid.nx();
+        int ny = grid.ny();
 
         // Transpose RHS data for FORTRAN call
-        Vector<double> fT(nside * nside);
-        for (int i = 0; i < grid.nx(); i++) {
-            for (int j = 0; j < grid.ny(); j++) {
-                fT[i + j*nside] = rhs_data[j + i*nside];
+        Vector<double> fT(nx * ny);
+        for (int i = 0; i < nx; i++) {
+            for (int j = 0; j < ny; j++) {
+                fT[i + j*nx] = rhs_data[grid.cellIndex(i, j)];
             }
         }
 
         // Setup FORTRAN call to FISHPACK
         double A = grid.xLower();
         double B = grid.xUpper();
-        int M = grid.nx();
+        int M = nx;
         int MBDCND = 1;
         double* BDA = g_west.dataPointer();
         double* BDB = g_east.dataPointer();
         double C = grid.yLower();
         double D = grid.yUpper();
-        int N = grid.ny();
+        int N = ny;
         int NBDCND = 1;
         double* BDC = g_south.dataPointer();
         double* BDD = g_north.dataPointer();
@@ -275,11 +304,10 @@ Vector<double> FiniteVolumeSolver::solve(FiniteVolumeGrid& grid, Vector<double>&
         }
 
         // Move FISHPACK solution into Vector for output
-        Vector<double> solution(grid.nx() * grid.ny());
-        for (int i = 0; i < grid.nx(); i++) {
-            for (int j = 0; j < grid.ny(); j++) {
-                // solution[j + i*nside] = F[i + j*nside];
-                solution[j + i*nside] = F[i + j*nside];
+        Vector<double> solution(grid.numCells());
+        for (int i = 0; i < nx; i++) {
+            for (int j = 0; j < ny; j++) {
+                solution[grid.cellIndex(i, j)] = F[i + j*nx];
             }
         }
 
@@ -293,37 +321,40 @@ Vector<double> FiniteVolumeSolver::solve(FiniteVolumeGrid& grid, Vector<double>&
 
 }
 
-Vector<double> FiniteVolumeSolver::mapD2N(FiniteVolumeGrid& grid, Vector<double>& dirichlet_data, Vector<double>& rhs_data) {
+Vector<double> FiniteVolumeSolver::mapD2N(const FiniteVolumeGrid& grid, const Vector<double>& dirichlet_data, const Vector<double>& rhs_data) {
+
+    validate_solver_inputs(grid, dirichlet_data, rhs_data);
 
     // Unpack grid data
-	int nside = grid.nx();
+	int nx = grid.nx();
+	int ny = grid.ny();
 
 	// Unpack Dirichlet data
-	Vector<double> g_west = dirichlet_data.getSegment(0*nside, nside);
-	Vector<double> g_east = dirichlet_data.getSegment(1*nside, nside);
-	Vector<double> g_south = dirichlet_data.getSegment(2*nside, nside);
-	Vector<double> g_north = dirichlet_data.getSegment(3*nside, nside);
+	Vector<double> g_west = copy_boundary_side(grid, dirichlet_data, BoundarySide::West);
+	Vector<double> g_east = copy_boundary_side(grid, dirichlet_data, BoundarySide::East);
+	Vector<double> g_south = copy_boundary_side(grid, dirichlet_data, BoundarySide::South);
+	Vector<double> g_north = copy_boundary_side(grid, dirichlet_data, BoundarySide::North);
 
 	// Compute solution on interior nodes
 	Vector<double> u = solve(grid, dirichlet_data, rhs_data);
 
 	// Get interior edge cell data and compute Neumann data
 	//    Interior cell data
-	Vector<double> u_west(nside);
-	Vector<double> u_east(nside);
-	Vector<double> u_south(nside);
-	Vector<double> u_north(nside);
+	Vector<double> u_west(ny);
+	Vector<double> u_east(ny);
+	Vector<double> u_south(nx);
+	Vector<double> u_north(nx);
 	
 	//    Fill interior cell data
-	for (int j = 0; j < nside; j++) {
-        int idxW = j;
-        int idxE = (nside-1)*nside + j;
+	for (int j = 0; j < ny; j++) {
+        int idxW = grid.cellIndex(0, j);
+        int idxE = grid.cellIndex(nx - 1, j);
 		u_west[j] = u[idxW];
 		u_east[j] = u[idxE];
 	}
-	for (int i = 0; i < nside; i++) {
-        int idxS = i*nside;
-        int idxN = (i+1)*nside - 1;
+	for (int i = 0; i < nx; i++) {
+        int idxS = grid.cellIndex(i, 0);
+        int idxN = grid.cellIndex(i, ny - 1);
 		u_south[i] = u[idxS];
 		u_north[i] = u[idxN];
 	}
@@ -331,34 +362,36 @@ Vector<double> FiniteVolumeSolver::mapD2N(FiniteVolumeGrid& grid, Vector<double>
 	//    Neumann data
 	double dtn_x = 2.0 / grid.dx();
 	double dtn_y = 2.0 / grid.dy();
-	Vector<double> h_west(nside);
-	Vector<double> h_east(nside);
-	Vector<double> h_south(nside);
-	Vector<double> h_north(nside);
-	for (int i = 0; i < nside; i++) {
-		h_west[i]  = (dtn_x)  * (u_west[i] - g_west[i]);
-		h_east[i]  = (-dtn_x) * (u_east[i] - g_east[i]);
+	Vector<double> h_west(ny);
+	Vector<double> h_east(ny);
+	Vector<double> h_south(nx);
+	Vector<double> h_north(nx);
+	for (int j = 0; j < ny; j++) {
+		h_west[j]  = (dtn_x)  * (u_west[j] - g_west[j]);
+		h_east[j]  = (-dtn_x) * (u_east[j] - g_east[j]);
+	}
+	for (int i = 0; i < nx; i++) {
 		h_south[i] = (dtn_y)  * (u_south[i] - g_south[i]);
 		h_north[i] = (-dtn_y) * (u_north[i] - g_north[i]);
 	}
 
 	//    Column stack and return
-	Vector<double> neumann_data(4*nside);
-	neumann_data.setSegment(0*nside, h_west);
-	neumann_data.setSegment(1*nside, h_east);
-	neumann_data.setSegment(2*nside, h_south);
-	neumann_data.setSegment(3*nside, h_north);
+	Vector<double> neumann_data(grid.numBoundaryCells());
+	neumann_data.setSegment(grid.boundaryOffset(BoundarySide::West), h_west);
+	neumann_data.setSegment(grid.boundaryOffset(BoundarySide::East), h_east);
+	neumann_data.setSegment(grid.boundaryOffset(BoundarySide::South), h_south);
+	neumann_data.setSegment(grid.boundaryOffset(BoundarySide::North), h_north);
 	return neumann_data;
 
 }
 
-Matrix<double> FiniteVolumeSolver::buildD2N(FiniteVolumeGrid& grid) {
+Matrix<double> FiniteVolumeSolver::buildD2N(const FiniteVolumeGrid& grid) {
 
     std::size_t N = grid.nx();
-	std::size_t M = 4*N;
+	std::size_t M = grid.numBoundaryCells();
 	Matrix<double> T(M, M);
 	Vector<double> e_hat_j(M, 0.0);
-	Vector<double> f_zero(N*N, 0.0);
+	Vector<double> f_zero(grid.numCells(), 0.0);
 	Vector<double> col_j(M);
 
 #if DTN_OPTIMIZE
@@ -454,9 +487,9 @@ Matrix<double> FiniteVolumeSolver::buildD2N(FiniteVolumeGrid& grid) {
 
 }
 
-Vector<double> FiniteVolumeSolver::particularNeumannData(FiniteVolumeGrid& grid, Vector<double>& rhs_data) {
+Vector<double> FiniteVolumeSolver::particularNeumannData(const FiniteVolumeGrid& grid, const Vector<double>& rhs_data) {
 
-    Vector<double> g_zero(2*grid.nx() + 2*grid.ny(), 0);
+    Vector<double> g_zero(grid.numBoundaryCells(), 0);
     return mapD2N(grid, g_zero, rhs_data);
 
 }

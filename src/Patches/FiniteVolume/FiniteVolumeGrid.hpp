@@ -18,6 +18,18 @@ enum DimensionIndex {
     Y = 1
 };
 
+/**
+ * @brief Boundary side ordering for finite-volume patch data.
+ *
+ * Boundary vectors use West, East, South, North ordering.
+ */
+enum BoundarySide {
+    West = 0,
+    East = 1,
+    South = 2,
+    North = 3
+};
+
 class FiniteVolumeGrid : public MPI::MPIObject, public PatchGridBase<double> {
 
 protected:
@@ -104,7 +116,7 @@ public:
      * @param index Index of cell
      * @return double 
      */
-    double point(DimensionIndex dim, int index);
+    double point(DimensionIndex dim, int index) const;
 
     /**
      * @brief Name of grid
@@ -119,6 +131,7 @@ public:
      * @return std::size_t 
      */
     std::size_t nx();
+    std::size_t nx() const;
 
     /**
      * @brief Get the number of cells in the y-direction
@@ -126,6 +139,7 @@ public:
      * @return std::size_t 
      */
     std::size_t ny();
+    std::size_t ny() const;
 
     /**
      * @brief Get the lower x-coordinate
@@ -133,6 +147,7 @@ public:
      * @return double 
      */
     double xLower();
+    double xLower() const;
 
     /**
      * @brief Get the upper x-coordinate
@@ -140,6 +155,7 @@ public:
      * @return double 
      */
     double xUpper();
+    double xUpper() const;
 
     /**
      * @brief Get the lower y-coordinate
@@ -147,6 +163,7 @@ public:
      * @return double 
      */
     double yLower();
+    double yLower() const;
 
     /**
      * @brief Get the upper y-coordinate
@@ -154,6 +171,7 @@ public:
      * @return double 
      */
     double yUpper();
+    double yUpper() const;
 
     /**
      * @brief Get the x-grid spacing
@@ -161,6 +179,7 @@ public:
      * @return double 
      */
     double dx();
+    double dx() const;
 
     /**
      * @brief Get the y-grid spacing
@@ -168,6 +187,55 @@ public:
      * @return double 
      */
     double dy();
+    double dy() const;
+
+    /**
+     * @brief Total number of cells in the patch grid.
+     *
+     * @return std::size_t
+     */
+    std::size_t numCells() const;
+
+    /**
+     * @brief Total number of boundary cells in W/E/S/N ordering.
+     *
+     * @return std::size_t
+     */
+    std::size_t numBoundaryCells() const;
+
+    /**
+     * @brief Number of boundary entries on a side.
+     *
+     * @param side Boundary side
+     * @return std::size_t
+     */
+    std::size_t boundarySize(BoundarySide side) const;
+
+    /**
+     * @brief Offset of a side in W/E/S/N boundary vectors.
+     *
+     * @param side Boundary side
+     * @return std::size_t
+     */
+    std::size_t boundaryOffset(BoundarySide side) const;
+
+    /**
+     * @brief Index into a W/E/S/N boundary vector.
+     *
+     * @param side Boundary side
+     * @param index Index along the side
+     * @return std::size_t
+     */
+    std::size_t boundaryIndex(BoundarySide side, std::size_t index) const;
+
+    /**
+     * @brief Row-major patch-cell index for the internal solver ordering.
+     *
+     * @param i X cell index
+     * @param j Y cell index
+     * @return std::size_t
+     */
+    std::size_t cellIndex(std::size_t i, std::size_t j) const;
 
     /**
      * @brief Returns the coordinate of the cell center at `index` for dimension `DIM`
@@ -179,6 +247,7 @@ public:
      * @return double 
      */
     double operator()(std::size_t DIM, std::size_t index);
+    double operator()(std::size_t DIM, std::size_t index) const;
 
 };
 

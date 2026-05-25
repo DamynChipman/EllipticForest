@@ -5,6 +5,7 @@
 #include "Quadtree.hpp"
 #include "MPI.hpp"
 #include "VTK.hpp"
+#include <memory>
 
 namespace EllipticForest {
 
@@ -61,6 +62,8 @@ public:
      */
     std::vector<Vector<double>*> mesh_functions{};
 
+    std::vector<std::shared_ptr<Vector<double>>> owned_mesh_functions_{};
+
     /**
      * @brief Construct a new Mesh object (default)
      * 
@@ -76,7 +79,7 @@ public:
      */
     Mesh(Quadtree<PatchType> quadtree) :
         MPIObject{quadtree.getComm()},
-        quadtree{quadtree} {
+        quadtree{std::move(quadtree)} {
         
         setMeshFromQuadtree();
 
@@ -194,7 +197,29 @@ public:
         types.name() = "types";
         types.setType("Int64");
 
+        npoints = 0;
+        ncells = 0;
+        points.resize(0);
+        connectivity.resize(0);
+        offsets.resize(0);
+        types.resize(0);
+
+        std::size_t total_cells = 0;
+        quadtree.traversePreOrder([&](Node<PatchType>* node){
+            if (node->leaf) {
+                auto& grid = node->data.grid();
+                total_cells += grid.nx() * grid.ny();
+            }
+            return 1;
+        });
+
+        points.reserve(12 * total_cells);
+        connectivity.reserve(4 * total_cells);
+        offsets.reserve(total_cells);
+        types.reserve(total_cells);
+
         int index = 0;
+        int cell_index = 0;
 
         quadtree.traversePreOrder([&](Node<PatchType>* node){
             if (node->leaf) {
@@ -228,41 +253,35 @@ public:
                         double y3 = yLower + (j+1)*dy;
                         double z3 = 0.0;
 
-                        Vector<double> cellCorners = {
+                        points.dataNoConst().insert(points.dataNoConst().end(), {
                             x0, y0, z0,
                             x1, y1, z1,
                             x2, y2, z2,
                             x3, y3, z3
-                        };
-                        Vector<int> cellConnectivity = {
+                        });
+                        connectivity.dataNoConst().insert(connectivity.dataNoConst().end(), {
                             index + 0,
                             index + 1,
                             index + 2,
                             index + 3
-                        };
-                        Vector<int> cellOffsets = {
-                            (index + 1) * 4,
-                            (index + 2) * 4,
-                            (index + 3) * 4,
-                            (index + 4) * 4
-                        };
-                        Vector<int> cellTypes = {
-                            9, 9, 9, 9
-                        };
+                        });
+                        offsets.dataNoConst().push_back((cell_index + 1) * 4);
+                        types.dataNoConst().push_back(9);
                         
                         index += 4;
+                        cell_index += 1;
                         npoints += 4;
                         ncells += 1;
-
-                        points.append(cellCorners);
-                        connectivity.append(cellConnectivity);
-                        offsets.append(cellOffsets);
-                        types.append(cellTypes);
                     }
                 }
             }
             return 1;
         });
+
+        points.resize(points.data().size());
+        connectivity.resize(connectivity.data().size());
+        offsets.resize(offsets.data().size());
+        types.resize(types.data().size());
 
     }
 
@@ -370,14 +389,15 @@ public:
             ncells += grid.nx() * grid.ny();
         });
 
-        Vector<double>* meshFunctionVector = new Vector<double>(ncells);
+        auto meshFunctionVector = std::make_shared<Vector<double>>(ncells);
         meshFunctionVector->name() = meshFunctionName;
         int i = 0;
         iterateCells([&](double xc, double yc){
             (*meshFunctionVector)[i++] = meshFunction(xc, yc);
         });
 
-        mesh_functions.push_back(meshFunctionVector);
+        mesh_functions.push_back(meshFunctionVector.get());
+        owned_mesh_functions_.push_back(std::move(meshFunctionVector));
 
     }
 
@@ -387,6 +407,7 @@ public:
      */
     void clearMeshFunctions() {
         mesh_functions.clear();
+        owned_mesh_functions_.clear();
     }
 
     /**

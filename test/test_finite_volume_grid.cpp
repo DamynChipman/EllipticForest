@@ -48,3 +48,29 @@ TEST(FiniteVolumeGrid, points) {
     }
 
 }
+
+TEST(FiniteVolumeGrid, indexing_helpers) {
+
+    FiniteVolumeGrid grid(MPI_COMM_WORLD, 3, 0, 1, 5, -1, 1);
+
+    EXPECT_EQ(grid.numCells(), 15);
+    EXPECT_EQ(grid.numBoundaryCells(), 16);
+
+    EXPECT_EQ(grid.boundarySize(BoundarySide::West), 5);
+    EXPECT_EQ(grid.boundarySize(BoundarySide::East), 5);
+    EXPECT_EQ(grid.boundarySize(BoundarySide::South), 3);
+    EXPECT_EQ(grid.boundarySize(BoundarySide::North), 3);
+
+    EXPECT_EQ(grid.boundaryIndex(BoundarySide::West, 0), 0);
+    EXPECT_EQ(grid.boundaryIndex(BoundarySide::East, 0), 5);
+    EXPECT_EQ(grid.boundaryIndex(BoundarySide::South, 0), 10);
+    EXPECT_EQ(grid.boundaryIndex(BoundarySide::North, 0), 13);
+
+    EXPECT_EQ(grid.cellIndex(0, 0), 0);
+    EXPECT_EQ(grid.cellIndex(1, 0), 5);
+    EXPECT_EQ(grid.cellIndex(2, 4), 14);
+
+    EXPECT_THROW(grid.boundaryIndex(BoundarySide::South, 3), std::out_of_range);
+    EXPECT_THROW(grid.cellIndex(3, 0), std::out_of_range);
+
+}

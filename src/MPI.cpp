@@ -23,13 +23,15 @@ void communicatorSubsetRange(Communicator super_comm, int r_first, int r_last, i
     // int color = (r_first <= rank && rank <= r_last ? 0 : MPI_UNDEFINED);
     // MPI_Comm_split(super_comm, color, rank, sub_comm);
 
-    // Set name of comm
-    int super_comm_name_size = 0;
-    char super_comm_name_buffer[255];
-    MPI_Comm_get_name(super_comm, super_comm_name_buffer, &super_comm_name_size);
-    std::string super_comm_name(super_comm_name_buffer, super_comm_name_size);
-    std::string sub_comm_name = super_comm_name + "_sub_range={" + std::to_string(r_first) + ":" + std::to_string(r_last) + "}";
-    MPI_Comm_set_name(*sub_comm, sub_comm_name.c_str());
+    // Ranks outside the selected group receive MPI_COMM_NULL.
+    if (*sub_comm != MPI_COMM_NULL) {
+        int super_comm_name_size = 0;
+        char super_comm_name_buffer[255];
+        MPI_Comm_get_name(super_comm, super_comm_name_buffer, &super_comm_name_size);
+        std::string super_comm_name(super_comm_name_buffer, super_comm_name_size);
+        std::string sub_comm_name = super_comm_name + "_sub_range={" + std::to_string(r_first) + ":" + std::to_string(r_last) + "}";
+        MPI_Comm_set_name(*sub_comm, sub_comm_name.c_str());
+    }
 
     // Free groups
     MPI_Group_free(&super_group);
@@ -68,7 +70,7 @@ int broadcast<std::string>(std::string& str, int root, MPI_Comm comm) {
     int rank; MPI_Comm_rank(comm, &rank);
     int size = str.length();
     broadcast(size, root, comm);
-    if (rank != root) str = std::string(TypeTraits<std::string>::getAddress(str), size);
+    if (rank != root) str.resize(size);
     return MPI_Bcast(TypeTraits<std::string>::getAddress(str), TypeTraits<std::string>::getSize(str), TypeTraits<std::string>::getType(str), root, comm);
 }
 

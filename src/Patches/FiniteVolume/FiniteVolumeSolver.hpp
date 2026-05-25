@@ -119,7 +119,7 @@ public:
      * @param rhs_data RHS data (patch ordering)
      * @return Vector<double> 
      */
-    Vector<double> solve(FiniteVolumeGrid& grid, Vector<double>& dirichlet_data, Vector<double>& rhs_data);
+    Vector<double> solve(const FiniteVolumeGrid& grid, const Vector<double>& dirichlet_data, const Vector<double>& rhs_data);
 
     /**
      * @brief Performs the action of mapping Dirichlet data to Neumann data
@@ -129,7 +129,7 @@ public:
      * @param rhs_data RHS data (patch ordering)
      * @return Vector<double> 
      */
-    Vector<double> mapD2N(FiniteVolumeGrid& grid, Vector<double>& dirichlet_data, Vector<double>& rhs_data);
+    Vector<double> mapD2N(const FiniteVolumeGrid& grid, const Vector<double>& dirichlet_data, const Vector<double>& rhs_data);
 
     /**
      * @brief Builds the explicit Dirichlet-to-Neumann matrix T
@@ -137,7 +137,7 @@ public:
      * @param grid Finite volume grid
      * @return Matrix<double> 
      */
-    Matrix<double> buildD2N(FiniteVolumeGrid& grid);
+    Matrix<double> buildD2N(const FiniteVolumeGrid& grid);
 
     /**
      * @brief Builds the explicit particular Neumann data vector w
@@ -146,7 +146,7 @@ public:
      * @param rhs_data RHS data (patch ordering)
      * @return Vector<double> 
      */
-    Vector<double> particularNeumannData(FiniteVolumeGrid& grid, Vector<double>& rhs_data);
+    Vector<double> particularNeumannData(const FiniteVolumeGrid& grid, const Vector<double>& rhs_data);
 
     /**
      * @brief Maps a grid index to a matrix index

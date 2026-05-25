@@ -12,6 +12,7 @@
 #include <vector>
 #include <functional>
 #include <set>
+#include <memory>
 
 #include "EllipticForestApp.hpp"
 #include "MPI.hpp"
@@ -54,6 +55,8 @@ public:
 	 * 
 	 */
 	NodeMap map;
+
+	std::vector<std::unique_ptr<Node<T>>> owned_nodes_;
 
 	/**
 	 * @brief Pointer to p4est data structure
@@ -103,9 +106,29 @@ public:
 	 */
 	Quadtree() :
 		MPIObject(MPI_COMM_WORLD),
+		p4est(nullptr),
 		root_data_ptr_(nullptr),
 		node_factory(nullptr)
 			{}
+
+	Quadtree(const Quadtree&) = delete;
+
+	Quadtree& operator=(const Quadtree&) = delete;
+
+	Quadtree(Quadtree&& other) noexcept :
+		MPIObject(other.getComm()),
+		map(std::move(other.map)),
+		owned_nodes_(std::move(other.owned_nodes_)),
+		p4est(other.p4est),
+		root_data_ptr_(other.root_data_ptr_),
+		node_factory(other.node_factory),
+		communication_policy(other.communication_policy) {
+
+		other.p4est = nullptr;
+		other.root_data_ptr_ = nullptr;
+		other.node_factory = nullptr;
+
+	}
 	
 	/**
 	 * @brief Construct a new Quadtree object from a p4est, prototype root data, and a node factory
@@ -175,7 +198,8 @@ public:
 					node->node_comm = node_comm;
 					node->node_comm_set = true;
 
-					// Put in map
+					// Put in map and transfer ownership to the quadtree
+					quadtree.owned_nodes_.emplace_back(node);
 					map[path] = node;
 
 				}
@@ -199,14 +223,7 @@ public:
 	 * @brief Destroy the Quadtree object; deletes allocated map data
 	 * 
 	 */
-	~Quadtree() {
-		// Iterate through map and delete any owned nodes
-		// for (typename NodeMap::iterator iter = map.begin(); iter != map.end(); ++iter) {
-		// 	if (iter->second != nullptr) {
-		// 		delete iter->second;
-		// 	}
-		// }
-	}
+	~Quadtree() = default;
 
 	/**
 	 * @brief Move assignment operator
@@ -216,11 +233,8 @@ public:
 	 */
 	Quadtree& operator=(Quadtree&& other) {
 		if (this != &other) {
-			map = other.map;
-			// Set map seconds to nullptr so destructor doesn't delete them
-			for (typename NodeMap::iterator iter = other.map.begin(); iter != other.map.end(); ++iter) {
-				iter->second = nullptr;
-			}
+			map = std::move(other.map);
+			owned_nodes_ = std::move(other.owned_nodes_);
 			p4est = other.p4est;
 			root_data_ptr_ = other.root_data_ptr_;
 			node_factory = other.node_factory;
@@ -471,6 +485,9 @@ public:
 				// Nodes on different ranks; broadcast to ranks that own the node
 				if (quadtree.communication_policy == NodeCommunicationPolicy::BROADCAST) {
 
+					std::vector<std::unique_ptr<Node<T>>> temporary_children;
+					temporary_children.reserve(4);
+
 					// Iterate through children
 					for (int i = 0; i < 4; i++) {
 						Node<T>* child = map[node->path + std::to_string(i)];
@@ -484,7 +501,8 @@ public:
 						// Allocate memory on my rank to store incoming node data
 						if (child == nullptr) {
 							// child = quadtree.node_factory->createChildNode(node, i, node->pfirst, node->plast);
-							child = new Node<T>(node->getComm());
+							temporary_children.emplace_back(std::make_unique<Node<T>>(node->getComm()));
+							child = temporary_children.back().get();
 						}
 
 						// Broadcast node

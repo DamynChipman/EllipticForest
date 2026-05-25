@@ -52,6 +52,35 @@ TEST(Matrix, range) {
 
 }
 
+TEST(Matrix, rows_columns_and_const_access) {
+
+    const Matrix<double> m(3, 2, {
+        1, 2,
+        3, 4,
+        5, 6
+    });
+
+    Vector<double> row = m.getRow(1);
+    Vector<double> col = m.getCol(1);
+    Matrix<double> block = m.getBlock(1, 0, 2, 2);
+
+    EXPECT_DOUBLE_EQ(m(2, 1), 6.0);
+    EXPECT_EQ(row.size(), 2);
+    EXPECT_DOUBLE_EQ(row[0], 3.0);
+    EXPECT_DOUBLE_EQ(row[1], 4.0);
+
+    EXPECT_EQ(col.size(), 3);
+    EXPECT_DOUBLE_EQ(col[0], 2.0);
+    EXPECT_DOUBLE_EQ(col[1], 4.0);
+    EXPECT_DOUBLE_EQ(col[2], 6.0);
+
+    EXPECT_EQ(block.nRows(), 2);
+    EXPECT_EQ(block.nCols(), 2);
+    EXPECT_DOUBLE_EQ(block(0, 0), 3.0);
+    EXPECT_DOUBLE_EQ(block(1, 1), 6.0);
+
+}
+
 TEST(Matrix, index_sets) {
 
     Matrix<double> m1(6, 8, {
@@ -264,6 +293,65 @@ TEST(Matrix, math) {
     for (auto i = 0; i < v2_test.size(); i++) {
         EXPECT_EQ(v2_test[i], v2_expected[i]);
     }
+
+}
+
+TEST(Matrix, scalar_multiply_assignment) {
+
+    Matrix<double> m(2, 2, {
+        1, 2,
+        3, 4
+    });
+
+    m *= 3.0;
+
+    Matrix<double> expected(2, 2, {
+        3, 6,
+        9, 12
+    });
+
+    for (std::size_t i = 0; i < m.nRows(); i++) {
+        for (std::size_t j = 0; j < m.nCols(); j++) {
+            EXPECT_DOUBLE_EQ(m(i, j), expected(i, j));
+        }
+    }
+
+}
+
+TEST(Matrix, bounds_and_index_validation) {
+
+    Matrix<double> m(2, 3, {
+        1, 2, 3,
+        4, 5, 6
+    });
+
+    EXPECT_THROW(m(2, 0), std::out_of_range);
+    EXPECT_THROW(m(0, 3), std::out_of_range);
+    EXPECT_THROW(m.setRow(2, Vector<double>({1, 2, 3})), std::out_of_range);
+    EXPECT_THROW(m.setColumn(3, Vector<double>({1, 2})), std::out_of_range);
+    EXPECT_THROW(m.getBlock(1, 2, 2, 1), std::out_of_range);
+
+    Vector<int> bad_rows = {-1};
+    Vector<int> bad_cols = {3};
+    Vector<int> good_cols = {0};
+    EXPECT_THROW(m.getFromIndexSet(bad_rows, good_cols), std::out_of_range);
+    EXPECT_THROW(m.getFromIndexSet(good_cols, bad_cols), std::out_of_range);
+
+}
+
+TEST(Matrix, move_constructor_preserves_values) {
+
+    Matrix<double> source(2, 3, {
+        1, 2, 3,
+        4, 5, 6
+    });
+
+    Matrix<double> moved(std::move(source));
+
+    EXPECT_EQ(moved.nRows(), 2);
+    EXPECT_EQ(moved.nCols(), 3);
+    EXPECT_DOUBLE_EQ(moved(0, 0), 1.0);
+    EXPECT_DOUBLE_EQ(moved(1, 2), 6.0);
 
 }
 

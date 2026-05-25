@@ -1,5 +1,7 @@
 #include "FiniteVolumeGrid.hpp"
 
+#include <stdexcept>
+
 namespace EllipticForest {
 
 FiniteVolumeGrid::FiniteVolumeGrid() :
@@ -21,7 +23,7 @@ FiniteVolumeGrid::FiniteVolumeGrid(MPI::Communicator comm, int nx, double x_lowe
 FiniteVolumeGrid::~FiniteVolumeGrid()
     {}
 
-double FiniteVolumeGrid::point(DimensionIndex dim, int index) {
+double FiniteVolumeGrid::point(DimensionIndex dim, int index) const {
     double p = 0;
     if (dim == DimensionIndex::X) {
         p = (x_lower_ + dx_/2) + index*dx_;
@@ -43,7 +45,15 @@ std::size_t FiniteVolumeGrid::nx() {
     return nx_;
 }
 
+std::size_t FiniteVolumeGrid::nx() const {
+    return nx_;
+}
+
 std::size_t FiniteVolumeGrid::ny() {
+    return ny_;
+}
+
+std::size_t FiniteVolumeGrid::ny() const {
     return ny_;
 }
 
@@ -51,7 +61,15 @@ double FiniteVolumeGrid::xLower() {
     return x_lower_;
 }
 
+double FiniteVolumeGrid::xLower() const {
+    return x_lower_;
+}
+
 double FiniteVolumeGrid::xUpper() {
+    return x_upper_;
+}
+
+double FiniteVolumeGrid::xUpper() const {
     return x_upper_;
 }
 
@@ -59,7 +77,15 @@ double FiniteVolumeGrid::yLower() {
     return y_lower_;
 }
 
+double FiniteVolumeGrid::yLower() const {
+    return y_lower_;
+}
+
 double FiniteVolumeGrid::yUpper() {
+    return y_upper_;
+}
+
+double FiniteVolumeGrid::yUpper() const {
     return y_upper_;
 }
 
@@ -67,11 +93,71 @@ double FiniteVolumeGrid::dx() {
     return dx_;
 }
 
+double FiniteVolumeGrid::dx() const {
+    return dx_;
+}
+
 double FiniteVolumeGrid::dy() {
     return dy_;
 }
 
+double FiniteVolumeGrid::dy() const {
+    return dy_;
+}
+
+std::size_t FiniteVolumeGrid::numCells() const {
+    return nx() * ny();
+}
+
+std::size_t FiniteVolumeGrid::numBoundaryCells() const {
+    return 2*nx() + 2*ny();
+}
+
+std::size_t FiniteVolumeGrid::boundarySize(BoundarySide side) const {
+    switch (side) {
+        case BoundarySide::West:
+        case BoundarySide::East:
+            return ny();
+        case BoundarySide::South:
+        case BoundarySide::North:
+            return nx();
+    }
+    throw std::invalid_argument("Invalid finite-volume boundary side");
+}
+
+std::size_t FiniteVolumeGrid::boundaryOffset(BoundarySide side) const {
+    switch (side) {
+        case BoundarySide::West:
+            return 0;
+        case BoundarySide::East:
+            return ny();
+        case BoundarySide::South:
+            return 2*ny();
+        case BoundarySide::North:
+            return 2*ny() + nx();
+    }
+    throw std::invalid_argument("Invalid finite-volume boundary side");
+}
+
+std::size_t FiniteVolumeGrid::boundaryIndex(BoundarySide side, std::size_t index) const {
+    if (index >= boundarySize(side)) {
+        throw std::out_of_range("FiniteVolumeGrid boundary index is out of range");
+    }
+    return boundaryOffset(side) + index;
+}
+
+std::size_t FiniteVolumeGrid::cellIndex(std::size_t i, std::size_t j) const {
+    if (i >= nx() || j >= ny()) {
+        throw std::out_of_range("FiniteVolumeGrid cell index is out of range");
+    }
+    return j + i*ny();
+}
+
 double FiniteVolumeGrid::operator()(std::size_t DIM, std::size_t index) {
+    return point((DimensionIndex) DIM, index);
+}
+
+double FiniteVolumeGrid::operator()(std::size_t DIM, std::size_t index) const {
     return point((DimensionIndex) DIM, index);
 }
 

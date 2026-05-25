@@ -43,6 +43,17 @@ void TEST_std_vector() {
     for (auto& i : gathered) printf("%i, ", i);
     printf("]\n");
 
+    int offset = 0;
+    for (int source_rank = 0; source_rank < size; source_rank++) {
+        for (int j = 0; j < source_rank; j++) {
+            if (gathered[offset + j] != source_rank) {
+                printf("[RANK %i/%i] unexpected gathered[%i] = %i\n", rank, size, offset + j, gathered[offset + j]);
+                MPI_Abort(MPI_COMM_WORLD, 1);
+            }
+        }
+        offset += source_rank;
+    }
+
 }
 
 int main(void) {
